@@ -254,14 +254,14 @@ const AppUpdateChecker: React.FC = () => {
             </div>
             <button
               onClick={() => triggerPlayStoreRedirect()}
-              className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-church-950 font-black text-xs px-3 py-2 rounded-xl transition flex items-center gap-1 shrink-0 shadow-sm"
+              className="gold-lustre-surface hover:brightness-105 active:scale-95 text-church-950 font-black text-xs px-3 py-2 rounded-xl transition flex items-center gap-1 shrink-0 shadow-sm"
             >
               <Download size={13} />
               {strings.floatingAction}
             </button>
             <button
               onClick={() => setIsDismissed(true)}
-              className="text-slate-400 hover:text-white p-1"
+              className="text-slate-300 hover:text-white p-1"
               title="Close badge"
             >
               <X size={14} />

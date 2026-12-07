@@ -22,7 +22,7 @@ const Media: React.FC = () => {
                 {sermons[0].description}
               </p>
               <div className="flex space-x-4">
-                <button className="flex items-center px-6 py-3 bg-church-500 hover:bg-church-400 rounded-lg font-medium transition">
+                <button className="flex items-center px-6 py-3 bg-church-600 hover:bg-church-700 text-white rounded-lg font-medium transition">
                   <Play className="w-5 h-5 mr-2" /> {t.media.watchNow}
                 </button>
                 <button className="flex items-center px-6 py-3 bg-white/10 hover:bg-white/20 rounded-lg font-medium transition">

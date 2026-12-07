@@ -167,7 +167,7 @@ const SignUp: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-church-500 hover:bg-church-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-church-500 transition-all shadow-md hover:shadow-lg disabled:opacity-70"
+              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-church-600 hover:bg-church-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-church-500 transition-all shadow-md hover:shadow-lg disabled:opacity-70"
             >
               {loading ? (
                 <Loader className="animate-spin h-5 w-5" />

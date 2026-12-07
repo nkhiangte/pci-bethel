@@ -34,7 +34,7 @@ const AdminDashboard: React.FC = () => {
       { title: 'Church Library System', icon: BookOpen, link: '/library', color: 'bg-church-800', desc: 'QR Scanner, Issue & Return, Excel Book Import & Catalog.' },
       { title: 'Manage Contributions', icon: HeartHandshake, link: '/admin/thawhlawm', color: 'bg-emerald-600', desc: 'Verify and track Thawhlawm payments.' },
       { title: 'App Update Settings', icon: Smartphone, link: '/admin/settings#app-update', color: 'bg-teal-600', desc: 'Push Play Store app update notifications to Android users.' },
-      { title: 'Manage Events', icon: Calendar, link: '/events', color: 'bg-church-500', desc: 'Add or edit church calendar items.' },
+      { title: 'Manage Events', icon: Calendar, link: '/events', color: 'bg-church-600', desc: 'Add or edit church calendar items.' },
       { title: 'Manage Announcements', icon: Bell, link: '/announcements', color: 'bg-orange-500', desc: 'Post new updates for the congregation.' },
       { title: 'Manage Ministries', icon: Users, link: '/admin/ministries', color: 'bg-blue-500', desc: 'Update fellowship leaders and schedules.' },
       { title: 'Manage Weekly Duties', icon: ClipboardList, link: '/admin/duties', color: 'bg-indigo-500', desc: 'Update ushers, song leaders, etc.' },

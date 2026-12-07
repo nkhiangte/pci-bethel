@@ -237,7 +237,7 @@ const MinutesArchives: React.FC = () => {
                     <FolderOpen size={15} className={selectedYear?.id === yr.id ? 'text-yellow-300' : 'text-church-400'} />
                     <span className="font-bold text-sm">{yr.year}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
-                      selectedYear?.id === yr.id ? 'bg-church-500 text-white' : 'bg-slate-200 text-slate-500'
+                      selectedYear?.id === yr.id ? 'bg-church-800 text-church-200' : 'bg-slate-200 text-slate-600'
                     }`}>
                       {yr.pdfs?.length ?? 0}
                     </span>

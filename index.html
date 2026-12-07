@@ -38,7 +38,7 @@
 
     <!-- Web App Manifest -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#F0F8FF" />
+    <meta name="theme-color" content="#161109" />
 
     <!-- Tailwind CSS via CDN -->
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
@@ -132,6 +132,41 @@
         hyphens: none !important;
       }
 
+      /* Lustrous 24K Metallic Gold & High-Contrast Surfaces */
+      .gold-lustre-bar {
+        background: linear-gradient(90deg, #9A6304 0%, #F7CE46 25%, #FFF4B8 50%, #F7CE46 75%, #9A6304 100%);
+        box-shadow: 0 1px 6px rgba(217, 155, 6, 0.35);
+      }
+
+      .gold-lustre-surface {
+        background: linear-gradient(135deg, #FFF3B0 0%, #F5C438 35%, #C98A04 70%, #FBE27E 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 252, 232, 0.8), 0 2px 8px rgba(154, 99, 4, 0.25);
+      }
+
+      .gold-lustre-text {
+        background: linear-gradient(135deg, #FFF5C0 0%, #FAD45B 45%, #E0A10B 75%, #FFE885 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      /* Specular metallic finish for primary gold buttons & accents */
+      .bg-church-600 {
+        background-image: linear-gradient(135deg, #AD6F05 0%, #865403 55%, #9E6504 100%);
+        box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.42), 0 2px 6px rgba(120, 75, 3, 0.22);
+      }
+      .hover\:bg-church-700:hover, .bg-church-700 {
+        background-image: linear-gradient(135deg, #8F5B04 0%, #6D4302 55%, #825203 100%);
+        box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.45), 0 3px 8px rgba(109, 67, 2, 0.28);
+      }
+      .bg-church-500 {
+        background-image: linear-gradient(135deg, #FCE588 0%, #EAB308 38%, #C48306 72%, #F7CE46 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 251, 224, 0.7), 0 1px 5px rgba(196, 131, 6, 0.3);
+      }
+      .bg-church-900 {
+        background-image: linear-gradient(180deg, #1E170C 0%, #140F07 100%);
+      }
+
       /* Comprehensive Table Styles for Rich Text & Content */
       .prose table, .ql-editor table, table.content-table, .church-table {
         width: 100% !important;
@@ -140,16 +175,16 @@
         margin: 1.5rem 0 !important;
         border-radius: 0.875rem !important;
         overflow: hidden !important;
-        border: 1px solid #cbd5e1 !important;
+        border: 1px solid #d4cfc3 !important;
         background-color: #ffffff !important;
         font-family: inherit !important;
         font-size: 0.875rem !important;
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.06) !important;
+        box-shadow: 0 1px 3px 0 rgba(17, 15, 13, 0.08) !important;
       }
 
       .prose table thead, .ql-editor table thead, table.content-table thead, .church-table thead,
       .prose table thead tr, .ql-editor table thead tr, table.content-table thead tr, .church-table thead tr {
-        background-color: #0f172a !important;
+        background-color: #161109 !important;
         color: #ffffff !important;
       }
 
@@ -160,10 +195,10 @@
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
         font-size: 0.75rem !important;
-        background-color: #0f172a !important;
+        background-color: #161109 !important;
         color: #ffffff !important;
-        border-bottom: 2px solid #020617 !important;
-        border-right: 1px solid #334155 !important;
+        border-bottom: 2px solid #c98a04 !important;
+        border-right: 1px solid #2b2010 !important;
         text-align: inherit !important;
         white-space: nowrap !important;
       }
@@ -174,9 +209,9 @@
 
       .prose table td, .ql-editor table td, table.content-table td, .church-table td {
         padding: 0.75rem 1rem !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-        border-right: 1px solid #f1f5f9 !important;
-        color: #334155 !important;
+        border-bottom: 1px solid #dcd8ce !important;
+        border-right: 1px solid #efede8 !important;
+        color: #191714 !important;
         vertical-align: middle !important;
         white-space: normal !important;
       }
@@ -186,11 +221,11 @@
       }
 
       .prose table tbody tr:nth-child(even), .ql-editor table tbody tr:nth-child(even), table.content-table tbody tr:nth-child(even), .church-table tbody tr:nth-child(even) {
-        background-color: #f8fafc !important;
+        background-color: #f8f7f4 !important;
       }
 
       .prose table tbody tr:hover, .ql-editor table tbody tr:hover, table.content-table tbody tr:hover, .church-table tbody tr:hover {
-        background-color: #f1f5f9 !important;
+        background-color: #fef3c7 !important;
       }
 
       .table-responsive-wrapper {
@@ -255,28 +290,32 @@
               serif: ['Merriweather', 'serif'],
             },
             colors: {
-              white: '#F0F8FF',
+              white: '#FFFFFF',
               slate: {
-                50: '#fefcf5',
-                100: '#fefce8',
-                200: '#fef08a',
-                300: '#e2cca0',
-                400: '#c4a453',
-                800: '#61430c',
-                900: '#523608',
+                50: '#F8F7F4',
+                100: '#EFEDE8',
+                200: '#DCD8CE',
+                300: '#D4CFC3',
+                400: '#5C574F',
+                500: '#4A463F',
+                600: '#38352F',
+                700: '#272420',
+                800: '#191714',
+                900: '#110F0D',
+                950: '#090806',
               },
               church: {
-                50: '#fefcf5',
-                100: '#fefce8',
-                200: '#f2e6bf',
-                300: '#e2cca0',
-                400: '#c4a453',
-                500: '#a8832a',
-                600: '#8f6b1e',
-                700: '#785614',
-                800: '#61430c',
-                900: '#523608',
-                950: '#382304',
+                50: '#FFFDF4',
+                100: '#FEF3C7',
+                200: '#FCE588',
+                300: '#F7CE46',
+                400: '#E8AC14',
+                500: '#C98A04',
+                600: '#9A6304',
+                700: '#784B03',
+                800: '#2B2010',
+                900: '#161109',
+                950: '#0D0A05',
               }
             }
           }
@@ -309,7 +348,7 @@
 }
 </script>
 </head>
-  <body class="bg-[#fefcf5] text-slate-900 antialiased selection:bg-church-200 selection:text-church-900">
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-church-200 selection:text-church-950">
     <div id="root">
       <!-- Loading State -->
       <div class="min-h-screen flex items-center justify-center">

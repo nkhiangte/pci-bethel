@@ -450,6 +450,7 @@ export const translations = {
       back: 'Back',
       sections: {
         weeklyProgram: 'Weekly Program',
+        monthlyDuties: 'Monthly Duties',
         pastors: 'Pastors',
         upaKalTaTe: 'Elders (Deceased)',
         rawngbawltuTe: 'Leaders & Committees',
@@ -461,6 +462,7 @@ export const translations = {
       },
       descriptions: {
         weeklyProgram: 'Weekly programs and duty assignments.',
+        monthlyDuties: 'Monthly Thawhlawm Chhiartute & Ushers rosters.',
         pastors: 'History of pastors who served here.',
         upaKalTaTe: 'Church leaders who have passed away.',
         rawngbawltuTe: 'Records of various leaders and committees.',
@@ -966,6 +968,7 @@ export const translations = {
       back: 'Kir lehna',
       sections: {
         weeklyProgram: 'Weekly Program',
+        monthlyDuties: 'Monthly Duties',
         pastors: 'Pastors',
         upaKalTaTe: 'Upa kal ta te',
         rawngbawltuTe: 'Rawngbawltu te',
@@ -977,6 +980,7 @@ export const translations = {
       },
       descriptions: {
         weeklyProgram: 'Kar tina program leh hna insem dante.',
+        monthlyDuties: 'Thla tina Thawhlawm Chhiartute leh Ushers record-te.',
         pastors: 'Kan pastor lo ni tawh te chanchin.',
         upaKalTaTe: 'Kohhran hruaitu min kalsan tawhte.',
         rawngbawltuTe: 'Hruaitu leh committee hrang hrang record-te.',

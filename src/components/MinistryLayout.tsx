@@ -174,8 +174,8 @@ const MinistryLayout: React.FC<MinistryLayoutProps> = ({ ministryId, navLinks })
                 className={({ isActive }) =>
                   `flex items-center px-4 py-3 border-b-2 text-sm font-bold whitespace-nowrap transition-colors ${
                     isActive
-                      ? 'border-yellow-400 text-yellow-300'
-                      : 'border-transparent text-church-300 hover:text-white hover:border-church-700'
+                      ? 'border-church-300 text-church-200'
+                      : 'border-transparent text-slate-300 hover:text-white hover:border-church-400/40'
                   }`
                 }
               >

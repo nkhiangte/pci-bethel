@@ -2055,7 +2055,7 @@ const SundaySchool: React.FC = () => {
                                                 <Calendar size={24} className="text-white md:w-7 md:h-7" />
                                               </div>
                                               <div>
-                                                <p className="text-[9px] md:text-[11px] font-black uppercase tracking-[0.2em] md:tracking-[0.3em] text-slate-400 mb-1">Kohhran Service Report</p>
+                                                <p className="text-[9px] md:text-[11px] font-black uppercase tracking-[0.2em] md:tracking-[0.3em] text-church-200 mb-1">Kohhran Service Report</p>
                                                 <span className="font-serif font-black text-xl md:text-3xl tracking-tight">
                                                     {(() => {
                                                         const d = report.date ? parseLocalDate(report.date) : new Date();
@@ -2077,7 +2077,7 @@ const SundaySchool: React.FC = () => {
                                           <div className="overflow-hidden rounded-3xl border-2 border-slate-200 shadow-sm">
                                               <div className="bg-slate-800 px-4 md:px-8 py-3 md:py-4 flex items-center justify-between">
                                                   <div className="flex items-center gap-2 md:gap-3">
-                                                    <Users className="text-slate-400" size={18} />
+                                                    <Users className="text-slate-300" size={18} />
                                                     <h4 className="text-[10px] md:text-xs font-black uppercase tracking-[0.1em] md:tracking-[0.2em] text-white">Puitling Sunday School Report</h4>
                                                   </div>
                                                   <span className="bg-slate-700/50 text-slate-300 text-[8px] md:text-[10px] px-2 py-1 rounded-full font-bold uppercase border border-slate-600 hidden sm:inline-block">Department</span>
@@ -2118,14 +2118,14 @@ const SundaySchool: React.FC = () => {
                                                               (report.naupang.zirtirtu.kal + report.naupang.zirtu.kal + (report.naupang.chhimtu || 0)) + 
                                                               (report.puitling.zirtirtu.kal + report.puitling.zirtu.kal + (report.puitling.chhimtu || 0))
                                                           }</p>
-                                                          <div className="h-1.5 w-12 bg-church-500 mt-4 rounded-full"></div>
+                                                          <div className="h-1.5 w-12 gold-lustre-bar mt-4 rounded-full"></div>
                                                       </div>
-                                                      <div className="bg-white/5 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-white/10">
-                                                          <p className="text-[9px] md:text-[10px] font-black text-church-300 uppercase tracking-widest mb-2">Total Thawhlawm</p>
-                                                          <p className="text-3xl md:text-5xl font-black font-mono text-church-400">₹ {
+                                                      <div className="bg-white/5 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-church-300/30">
+                                                          <p className="text-[9px] md:text-[10px] font-black text-church-200 uppercase tracking-widest mb-2">Total Thawhlawm</p>
+                                                          <p className="text-3xl md:text-5xl font-black font-mono gold-lustre-text">₹ {
                                                               (report.naupang.thawhlawm + report.puitling.thawhlawm).toLocaleString()
                                                           }</p>
-                                                          <div className="h-1.5 w-12 bg-church-400 mt-4 rounded-full"></div>
+                                                          <div className="h-1.5 w-12 gold-lustre-bar mt-4 rounded-full"></div>
                                                       </div>
                                                   </div>
                                               </div>

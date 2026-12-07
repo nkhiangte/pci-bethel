@@ -337,7 +337,7 @@ const TableBuilderModal: React.FC<TableBuilderModalProps> = ({
           </div>
           <button 
             onClick={onClose} 
-            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-full transition"
+            className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-full transition"
           >
             <X size={20} />
           </button>

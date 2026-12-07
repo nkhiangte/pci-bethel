@@ -77,12 +77,16 @@ const Events: React.FC = () => {
         
         const prevEvents = eventsSnap.docs.map((doc: any) => doc.data() as Event);
 
-        let description = `--- WEEKLY DUTY ROSTER ---\n`;
-        if (duties) {
-          description += `Week: ${duties.weekRange}\n`;
-          description += `Zai Hruaitu: ${duties.zaiHruaitu}\n`;
-          description += `Piano: ${duties.pianoTumtu}\n`;
-          description += `Hla Hriltu: ${duties.hlaHriltu}\n`;
+        let description = '';
+        if (duties && (duties.weekRange || duties.zaiHruaitu || duties.pianoTumtu || duties.hlaHriltu)) {
+          description += `--- WEEKLY DUTY ROSTER ---\n`;
+          if (duties.weekRange) description += `Week: ${duties.weekRange}\n`;
+          if (duties.zaiHruaitu) description += `Zai Hruaitu: ${duties.zaiHruaitu}\n`;
+          if (duties.pianoTumtu) description += `Piano: ${duties.pianoTumtu}\n`;
+          if (duties.hlaHriltu) description += `Hla Hriltu: ${duties.hlaHriltu}\n`;
+          if (duties.lightAndSoundDuty) description += `Light & Sound: ${duties.lightAndSoundDuty}\n`;
+          if (duties.pangparKhawitu) description += `Biak In Pangpar: ${duties.pangparKhawitu}\n`;
+          description += `\n`;
         }
 
         description += `--- SERVICE & PROGRAM RECORDS ---\n`;
@@ -300,11 +304,11 @@ const Events: React.FC = () => {
                     onClick={() => setActiveTab('beihrual')}
                     className={`flex-1 sm:flex-initial px-5 py-2 rounded-md font-bold text-sm transition flex items-center justify-center gap-2 ${
                         activeTab === 'beihrual' 
-                            ? 'bg-amber-500 text-white shadow-sm' 
+                            ? 'bg-church-600 text-white shadow-sm' 
                             : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
-                    <Flame size={16} className={activeTab === 'beihrual' ? 'text-white' : 'text-amber-500'} />
+                    <Flame size={16} className={activeTab === 'beihrual' ? 'text-church-200' : 'text-church-600'} />
                     {t.events.viewBeihrual}
                 </button>
             </div>
@@ -327,7 +331,7 @@ const Events: React.FC = () => {
 
         {/* September Beihrual Header Card (When in Beihrual Tab) */}
         {activeTab === 'beihrual' && (
-            <div className="bg-gradient-to-br from-amber-500 via-amber-600 to-amber-700 text-white rounded-2xl p-6 sm:p-8 mb-8 shadow-md relative overflow-hidden">
+            <div className="bg-gradient-to-br from-church-900 via-church-800 to-church-700 text-white rounded-2xl p-6 sm:p-8 mb-8 shadow-md relative overflow-hidden border border-church-400/30">
                 <div className="absolute top-0 right-0 -mt-8 -mr-8 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
                 <div className="relative z-10">
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider mb-3">

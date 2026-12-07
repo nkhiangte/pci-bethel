@@ -30,7 +30,7 @@ const Membership: React.FC = () => {
               onClick={() => setActiveTab(tab.id as any)}
               className={`flex items-center px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === tab.id
-                  ? 'bg-church-500 text-white shadow-md'
+                  ? 'bg-church-600 text-white shadow-md'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >

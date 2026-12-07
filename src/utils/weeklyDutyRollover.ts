@@ -1,0 +1,688 @@
+import { ArchiveEntry, ProgramField, WeeklyDuty } from '../types';
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface Sunday5pmCycle {
+  cycleKey: string;
+  cutoffDateStr: string;
+  cutoffUtcMs: number;
+  nextCutoffUtcMs: number;
+  nextCutoffDateStr: string;
+  nextCutoffDisplay: string;
+}
+
+export interface MonthlyCycle {
+  monthKey: string;
+  year: number;
+  monthIndex: number;
+  cutoffDateStr: string;
+  prevMonthEndDateStr: string;
+  cutoffUtcMs: number;
+  nextCutoffUtcMs: number;
+  nextCutoffDateStr: string;
+  nextCutoffDisplay: string;
+}
+
+const MONTH_NAMES = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+const MONTH_ABBR = [
+  'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+];
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+const formatIstDateStr = (utcMs: number): string => {
+  const ist = new Date(utcMs + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const m = pad2(ist.getUTCMonth() + 1);
+  const d = pad2(ist.getUTCDate());
+  return `${y}-${m}-${d}`;
+};
+
+const formatIstDisplay = (utcMs: number): string => {
+  const ist = new Date(utcMs + IST_OFFSET_MS);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dayName = days[ist.getUTCDay()];
+  const day = pad2(ist.getUTCDate());
+  const monthName = months[ist.getUTCMonth()];
+  const year = ist.getUTCFullYear();
+  const hour24 = ist.getUTCHours();
+  const minute = pad2(ist.getUTCMinutes());
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${dayName}, ${day} ${monthName} ${year}, ${hour12}:${minute} ${period} IST`;
+};
+
+/**
+ * Computes the most recent Sunday 5:00 PM IST (Asia/Kolkata, UTC+05:30) cutoff
+ * and the upcoming Sunday 5:00 PM IST cutoff.
+ */
+export const getLatestSunday5pmCycle = (now: Date = new Date()): Sunday5pmCycle => {
+  const nowMs = now.getTime();
+  const istNow = new Date(nowMs + IST_OFFSET_MS);
+  const year = istNow.getUTCFullYear();
+  const month = istNow.getUTCMonth();
+  const date = istNow.getUTCDate();
+  const dayOfWeek = istNow.getUTCDay(); // 0 = Sunday
+  const hour = istNow.getUTCHours();
+
+  let daysSinceCutoff: number;
+  if (dayOfWeek === 0) {
+    daysSinceCutoff = hour >= 17 ? 0 : 7;
+  } else {
+    daysSinceCutoff = dayOfWeek;
+  }
+
+  const cutoffUtcMs = Date.UTC(year, month, date - daysSinceCutoff, 17, 0, 0, 0) - IST_OFFSET_MS;
+  const nextCutoffUtcMs = cutoffUtcMs + ONE_WEEK_MS;
+  const cutoffDateStr = formatIstDateStr(cutoffUtcMs);
+  const nextCutoffDateStr = formatIstDateStr(nextCutoffUtcMs);
+
+  return {
+    cycleKey: `${cutoffDateStr}T17:00+05:30`,
+    cutoffDateStr,
+    cutoffUtcMs,
+    nextCutoffUtcMs,
+    nextCutoffDateStr,
+    nextCutoffDisplay: formatIstDisplay(nextCutoffUtcMs),
+  };
+};
+
+/**
+ * Computes the current calendar month cycle in IST (resets 1st of every month at 12:00 AM IST).
+ */
+export const getLatestMonthlyCycle = (now: Date = new Date()): MonthlyCycle => {
+  const nowMs = now.getTime();
+  const istNow = new Date(nowMs + IST_OFFSET_MS);
+  const year = istNow.getUTCFullYear();
+  const monthIndex = istNow.getUTCMonth();
+
+  const cutoffUtcMs = Date.UTC(year, monthIndex, 1, 0, 0, 0, 0) - IST_OFFSET_MS;
+  const nextCutoffUtcMs = Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0) - IST_OFFSET_MS;
+  const cutoffDateStr = formatIstDateStr(cutoffUtcMs);
+  const prevMonthEndDateStr = formatIstDateStr(cutoffUtcMs - 1000);
+  const nextCutoffDateStr = formatIstDateStr(nextCutoffUtcMs);
+
+  return {
+    monthKey: `${year}-${pad2(monthIndex + 1)}`,
+    year,
+    monthIndex,
+    cutoffDateStr,
+    prevMonthEndDateStr,
+    cutoffUtcMs,
+    nextCutoffUtcMs,
+    nextCutoffDateStr,
+    nextCutoffDisplay: formatIstDisplay(nextCutoffUtcMs),
+  };
+};
+
+/**
+ * Parses a human-entered month label such as "December", "Dec 2026", "January 2026"
+ */
+const parseMonthField = (monthText?: string): { monthIndex: number; year?: number } | null => {
+  if (!monthText || !monthText.trim()) return null;
+  const lower = monthText.toLowerCase();
+  const yearMatch = lower.match(/\b(20\d{2})\b/);
+  const parsedYear = yearMatch ? parseInt(yearMatch[1], 10) : undefined;
+
+  for (let i = 0; i < MONTH_NAMES.length; i++) {
+    if (lower.includes(MONTH_NAMES[i]) || new RegExp(`\\b${MONTH_ABBR[i]}\\b`).test(lower)) {
+      return { monthIndex: i, year: parsedYear };
+    }
+  }
+  return null;
+};
+
+/**
+ * Returns true if the stored WeeklyDuty belongs to a cycle prior to the latest Sunday 5:00 PM IST cutoff.
+ * In strictOnly mode (used for public read-only display), returns true only when metadata proves expiry.
+ */
+export const isWeeklyDutyExpired = (
+  duty: Partial<WeeklyDuty> | null | undefined,
+  now: Date = new Date(),
+  options?: { strictOnly?: boolean }
+): boolean => {
+  if (!duty) return false;
+  const current = getLatestSunday5pmCycle(now);
+
+  if (duty.lastCycleKey) {
+    return duty.lastCycleKey !== current.cycleKey;
+  }
+
+  if (duty.updatedAt) {
+    const updatedMs = Date.parse(duty.updatedAt);
+    if (!Number.isNaN(updatedMs)) {
+      return updatedMs < current.cutoffUtcMs;
+    }
+  }
+
+  return !options?.strictOnly;
+};
+
+/**
+ * Returns true if the monthly roster (Thawhlawm Chhiartute & Ushers) belongs to a previous month.
+ */
+export const isMonthlyDutyExpired = (
+  duty: Partial<WeeklyDuty> | null | undefined,
+  now: Date = new Date(),
+  options?: { strictOnly?: boolean }
+): boolean => {
+  if (!duty) return false;
+  const current = getLatestMonthlyCycle(now);
+
+  if (duty.lastMonthlyCycleKey) {
+    return duty.lastMonthlyCycleKey !== current.monthKey;
+  }
+
+  if (duty.monthlyUpdatedAt) {
+    const updatedMs = Date.parse(duty.monthlyUpdatedAt);
+    if (!Number.isNaN(updatedMs)) {
+      return updatedMs < current.cutoffUtcMs;
+    }
+  }
+
+  const parsedMonth = parseMonthField(duty.month);
+  if (parsedMonth) {
+    if (parsedMonth.year !== undefined) {
+      if (parsedMonth.year !== current.year || parsedMonth.monthIndex !== current.monthIndex) {
+        return true;
+      }
+      return false;
+    }
+    return parsedMonth.monthIndex !== current.monthIndex;
+  }
+
+  if (!options?.strictOnly && duty.updatedAt) {
+    const updatedMs = Date.parse(duty.updatedAt);
+    if (!Number.isNaN(updatedMs)) {
+      return updatedMs < current.cutoffUtcMs;
+    }
+  }
+
+  return false;
+};
+
+const clearProgramList = (items?: ProgramField[]): ProgramField[] => {
+  if (!Array.isArray(items)) return [];
+  return items.map((item) => ({
+    ...item,
+    value: '',
+  }));
+};
+
+const clearMidWeekSection = (section: any, fallbackTitle: string) => {
+  if (!section || typeof section !== 'object') {
+    return {
+      title: fallbackTitle,
+      time: '07:00 PM',
+      hruaitu: '',
+      tantu: '',
+      thupui: '',
+      thuhriltu: '',
+    };
+  }
+  return {
+    ...section,
+    hruaitu: '',
+    tantu: '',
+    thupui: '',
+    thuhriltu: '',
+  };
+};
+
+export const hasWeeklyDutyContent = (duty: Partial<WeeklyDuty> | null | undefined): boolean => {
+  if (!duty) return false;
+
+  const textFields = [
+    duty.weekRange,
+    duty.zaiHruaitu,
+    duty.hlaHriltu,
+    duty.pianoTumtu,
+    duty.lightAndSoundDuty,
+    duty.pangparKhawitu,
+  ];
+
+  if (textFields.some((val) => typeof val === 'string' && val.trim().length > 0)) {
+    return true;
+  }
+
+  const programLists = [
+    duty.servicePrograms?.sundaySchool,
+    duty.servicePrograms?.morning,
+    duty.servicePrograms?.evening,
+  ];
+  if (
+    programLists.some(
+      (list) =>
+        Array.isArray(list) &&
+        list.some((item) => typeof item?.value === 'string' && item.value.trim().length > 0)
+    )
+  ) {
+    return true;
+  }
+
+  const midWeekSections = [duty.midWeek?.nilai, duty.midWeek?.inrinni];
+  if (
+    midWeekSections.some((sec) => {
+      if (!sec || typeof sec !== 'object') return false;
+      return ['hruaitu', 'tantu', 'thupui', 'thuhriltu'].some(
+        (k) => typeof sec[k] === 'string' && sec[k].trim().length > 0
+      );
+    })
+  ) {
+    return true;
+  }
+
+  return false;
+};
+
+export const hasMonthlyDutyContent = (duty: Partial<WeeklyDuty> | null | undefined): boolean => {
+  if (!duty) return false;
+  if (typeof duty.month === 'string' && duty.month.trim().length > 0) return true;
+  if (Array.isArray(duty.thawhlawmChiartute) && duty.thawhlawmChiartute.some((n) => n?.trim())) return true;
+  if (Array.isArray(duty.ushers) && duty.ushers.some((n) => n?.trim())) return true;
+  if (Array.isArray(duty.buhfaithamHralhtute) && duty.buhfaithamHralhtute.some((n) => n?.trim())) return true;
+  return false;
+};
+
+/**
+ * Returns a copy of WeeklyDuty with weekly duty fields cleared to blank for the new week,
+ * preserving monthly rosters and service program labels.
+ */
+export const createBlankWeeklyDuty = (
+  duty: Partial<WeeklyDuty>,
+  cycleKey?: string
+): WeeklyDuty => {
+  const activeCycle = cycleKey || getLatestSunday5pmCycle().cycleKey;
+
+  return {
+    id: duty.id || 'current',
+    month: duty.month || '',
+    thawhlawmChiartute: Array.isArray(duty.thawhlawmChiartute) ? duty.thawhlawmChiartute : [],
+    buhfaithamHralhtute: Array.isArray(duty.buhfaithamHralhtute) ? duty.buhfaithamHralhtute : [],
+    ushers: Array.isArray(duty.ushers) ? duty.ushers : [],
+    weekRange: '',
+    zaiHruaitu: '',
+    pianoTumtu: '',
+    hlaHriltu: '',
+    lightAndSoundDuty: '',
+    pangparKhawitu: '',
+    serviceTimes: duty.serviceTimes || {
+      sundaySchool: '10:30 AM',
+      morning: '01:30 PM',
+      evening: '07:00 PM',
+    },
+    serviceTitles: duty.serviceTitles || {
+      sundaySchool: 'Sunday School',
+      morning: 'Chawhnu Inkhawm',
+      evening: 'Zan Inkhawm',
+    },
+    servicePrograms: {
+      sundaySchool: clearProgramList(duty.servicePrograms?.sundaySchool),
+      morning: clearProgramList(duty.servicePrograms?.morning),
+      evening: clearProgramList(duty.servicePrograms?.evening),
+    },
+    midWeek: {
+      nilai: clearMidWeekSection(duty.midWeek?.nilai, 'Nilai Zan Inkhawm'),
+      inrinni: clearMidWeekSection(duty.midWeek?.inrinni, 'Inrinni Zan Inkhawm'),
+    },
+    lastCycleKey: activeCycle,
+    lastArchivedCycleKey: duty.lastArchivedCycleKey,
+    updatedAt: new Date().toISOString(),
+    lastMonthlyCycleKey: duty.lastMonthlyCycleKey,
+    lastMonthlyArchivedCycleKey: duty.lastMonthlyArchivedCycleKey,
+    monthlyUpdatedAt: duty.monthlyUpdatedAt,
+  };
+};
+
+/**
+ * Returns a copy of WeeklyDuty with monthly roster fields (month, Thawhlawm Chhiartute,
+ * Ushers, Buhfaitham Hralhtute) cleared to blank for the new month, preserving weekly duties.
+ */
+export const createBlankMonthlyDuty = (
+  duty: Partial<WeeklyDuty>,
+  monthKey?: string
+): WeeklyDuty => {
+  const activeMonth = monthKey || getLatestMonthlyCycle().monthKey;
+
+  return {
+    id: duty.id || 'current',
+    month: '',
+    thawhlawmChiartute: [],
+    buhfaithamHralhtute: [],
+    ushers: [],
+    weekRange: duty.weekRange || '',
+    zaiHruaitu: duty.zaiHruaitu || '',
+    pianoTumtu: duty.pianoTumtu || '',
+    hlaHriltu: duty.hlaHriltu || '',
+    lightAndSoundDuty: duty.lightAndSoundDuty || '',
+    pangparKhawitu: duty.pangparKhawitu || '',
+    serviceTimes: duty.serviceTimes || {
+      sundaySchool: '10:30 AM',
+      morning: '01:30 PM',
+      evening: '07:00 PM',
+    },
+    serviceTitles: duty.serviceTitles || {
+      sundaySchool: 'Sunday School',
+      morning: 'Chawhnu Inkhawm',
+      evening: 'Zan Inkhawm',
+    },
+    servicePrograms: duty.servicePrograms || {
+      sundaySchool: [],
+      morning: [],
+      evening: [],
+    },
+    midWeek: duty.midWeek || {
+      nilai: clearMidWeekSection(undefined, 'Nilai Zan Inkhawm'),
+      inrinni: clearMidWeekSection(undefined, 'Inrinni Zan Inkhawm'),
+    },
+    lastCycleKey: duty.lastCycleKey,
+    lastArchivedCycleKey: duty.lastArchivedCycleKey,
+    updatedAt: duty.updatedAt,
+    lastMonthlyCycleKey: activeMonth,
+    lastMonthlyArchivedCycleKey: duty.lastMonthlyArchivedCycleKey,
+    monthlyUpdatedAt: new Date().toISOString(),
+  };
+};
+
+/**
+ * Public/UI guard: if weekly or monthly duties are confirmed expired past their cutoff,
+ * immediately return blanked fields for display even before an admin persists the rollover.
+ */
+export const applyDutyRolloverViewGuard = (
+  duty: WeeklyDuty,
+  now: Date = new Date()
+): WeeklyDuty => {
+  let result = duty;
+  if (isWeeklyDutyExpired(result, now, { strictOnly: true })) {
+    result = createBlankWeeklyDuty(result, getLatestSunday5pmCycle(now).cycleKey);
+  }
+  if (isMonthlyDutyExpired(result, now, { strictOnly: true })) {
+    result = createBlankMonthlyDuty(result, getLatestMonthlyCycle(now).monthKey);
+  }
+  return result;
+};
+
+// Backwards-compatible alias
+export const applyWeeklyRolloverViewGuard = applyDutyRolloverViewGuard;
+
+export const buildWeeklyDutyArchiveEntry = (
+  duty: Partial<WeeklyDuty>,
+  archiveDateStr: string
+): Omit<ArchiveEntry, 'id'> => {
+  const weekLabel = duty.weekRange?.trim();
+  const title = weekLabel
+    ? `Weekly Duties: ${weekLabel}`
+    : `Weekly Duties Archive (${archiveDateStr})`;
+
+  const lines: string[] = [];
+  if (duty.month?.trim()) lines.push(`Month: ${duty.month.trim()}`);
+  if (weekLabel) lines.push(`Week: ${weekLabel}`);
+  lines.push(`Archived Date: ${archiveDateStr} (Sunday 5:00 PM IST Rollover)`);
+  lines.push('');
+  lines.push('--- WEEKLY DUTY ASSIGNEES ---');
+  if (duty.zaiHruaitu?.trim()) lines.push(`Zai Hruaitu: ${duty.zaiHruaitu.trim()}`);
+  if (duty.hlaHriltu?.trim()) lines.push(`Hla Hriltu: ${duty.hlaHriltu.trim()}`);
+  if (duty.pianoTumtu?.trim()) lines.push(`Piano Tumtu: ${duty.pianoTumtu.trim()}`);
+  if (duty.lightAndSoundDuty?.trim()) lines.push(`Light & Sound: ${duty.lightAndSoundDuty.trim()}`);
+  if (duty.pangparKhawitu?.trim()) lines.push(`Biak In Pangpar: ${duty.pangparKhawitu.trim()}`);
+
+  const formatProgramSection = (heading: string, items?: ProgramField[]) => {
+    const filled = (items || []).filter((item) => item?.value && item.value.trim().length > 0);
+    if (filled.length === 0) return;
+    lines.push('');
+    lines.push(`--- ${heading} ---`);
+    filled.forEach((item) => {
+      lines.push(`${item.label || 'Item'}: ${item.value.trim()}`);
+    });
+  };
+
+  formatProgramSection('SUNDAY SCHOOL PROGRAM', duty.servicePrograms?.sundaySchool);
+  formatProgramSection('PATHIANNI CHAWHNU PROGRAM', duty.servicePrograms?.morning);
+  formatProgramSection('PATHIANNI ZAN PROGRAM', duty.servicePrograms?.evening);
+
+  const midWeekEntries = [
+    { key: 'nilai', label: duty.midWeek?.nilai?.title || 'Nilai Zan' },
+    { key: 'inrinni', label: duty.midWeek?.inrinni?.title || 'Inrinni Zan' },
+  ];
+  const midWeekLines: string[] = [];
+  midWeekEntries.forEach(({ key, label }) => {
+    const sec = (duty.midWeek as any)?.[key];
+    if (!sec) return;
+    const fields = [
+      sec.hruaitu ? `Hruaitu: ${sec.hruaitu}` : '',
+      sec.tantu ? `Tantu: ${sec.tantu}` : '',
+      sec.thupui ? `Thupui: ${sec.thupui}` : '',
+      sec.thuhriltu ? `Thuhriltu: ${sec.thuhriltu}` : '',
+    ].filter(Boolean);
+    if (fields.length > 0) {
+      midWeekLines.push(`${label}: ${fields.join(' | ')}`);
+    }
+  });
+  if (midWeekLines.length > 0) {
+    lines.push('');
+    lines.push('--- MID-WEEK SERVICES ---');
+    lines.push(...midWeekLines);
+  }
+
+  return {
+    title,
+    date: archiveDateStr,
+    category: 'Weekly Program',
+    description: lines.join('\n').trim(),
+    link: '',
+  };
+};
+
+export const buildMonthlyDutyArchiveEntry = (
+  duty: Partial<WeeklyDuty>,
+  archiveDateStr: string
+): Omit<ArchiveEntry, 'id'> => {
+  const monthLabel = duty.month?.trim();
+  const title = monthLabel
+    ? `Monthly Duties: ${monthLabel}`
+    : `Monthly Duties Archive (${archiveDateStr})`;
+
+  const lines: string[] = [];
+  if (monthLabel) lines.push(`Month: ${monthLabel}`);
+  lines.push(`Archived Date: ${archiveDateStr} (Monthly Rollover)`);
+
+  if (Array.isArray(duty.thawhlawmChiartute) && duty.thawhlawmChiartute.length > 0) {
+    lines.push('');
+    lines.push('--- THAWHLAWM CHHIARTUTE (OFFERING COUNTERS) ---');
+    duty.thawhlawmChiartute.forEach((name, idx) => {
+      if (name?.trim()) lines.push(`${idx + 1}. ${name.trim()}`);
+    });
+  }
+
+  if (Array.isArray(duty.ushers) && duty.ushers.length > 0) {
+    lines.push('');
+    lines.push('--- USHERS ---');
+    duty.ushers.forEach((name, idx) => {
+      if (name?.trim()) lines.push(`${idx + 1}. ${name.trim()}`);
+    });
+  }
+
+  if (Array.isArray(duty.buhfaithamHralhtute) && duty.buhfaithamHralhtute.length > 0) {
+    lines.push('');
+    lines.push('--- BUHFAITHAM HRALHTUTE ---');
+    duty.buhfaithamHralhtute.forEach((name, idx) => {
+      if (name?.trim()) lines.push(`${idx + 1}. ${name.trim()}`);
+    });
+  }
+
+  return {
+    title,
+    date: archiveDateStr,
+    category: 'Monthly Duty',
+    description: lines.join('\n').trim(),
+    link: '',
+  };
+};
+
+export interface RolloverResult {
+  rolledOver: boolean;
+  archived: boolean;
+  duties: WeeklyDuty | null;
+  archiveTitle?: string;
+}
+
+/**
+ * Idempotently archives the outgoing week's duties into `archives` (category: 'Weekly Program')
+ * and blanks out weekly fields in `weeklyDuties/current` after every Sunday 5:00 PM IST.
+ */
+export const archiveAndResetWeeklyDutiesIfDue = async (
+  db: any,
+  options?: { force?: boolean; now?: Date }
+): Promise<RolloverResult> => {
+  if (!db?.collection) {
+    return { rolledOver: false, archived: false, duties: null };
+  }
+
+  const now = options?.now || new Date();
+  const cycle = getLatestSunday5pmCycle(now);
+  const dutyRef = db.collection('weeklyDuties').doc('current');
+  const dutySnap = await dutyRef.get();
+
+  if (!dutySnap.exists) {
+    return { rolledOver: false, archived: false, duties: null };
+  }
+
+  const currentData = dutySnap.data() as WeeklyDuty;
+  const due = Boolean(options?.force) || isWeeklyDutyExpired(currentData, now);
+
+  if (!due) {
+    return { rolledOver: false, archived: false, duties: currentData };
+  }
+
+  let archived = false;
+  let archiveTitle: string | undefined;
+
+  if (hasWeeklyDutyContent(currentData)) {
+    const archiveDocId = options?.force
+      ? `weekly_duties_manual_${cycle.cutoffDateStr}_${now.getTime()}`
+      : `weekly_duties_${cycle.cutoffDateStr}`;
+
+    const archiveRef = db.collection('archives').doc(archiveDocId);
+    const shouldWriteArchive = options?.force
+      ? true
+      : currentData.lastArchivedCycleKey !== cycle.cycleKey && !(await archiveRef.get()).exists;
+
+    if (shouldWriteArchive) {
+      const archiveEntry = buildWeeklyDutyArchiveEntry(currentData, cycle.cutoffDateStr);
+      await archiveRef.set(archiveEntry, { merge: true });
+      archived = true;
+      archiveTitle = archiveEntry.title;
+    }
+  }
+
+  const blanked = createBlankWeeklyDuty(currentData, cycle.cycleKey);
+  blanked.lastArchivedCycleKey = archived
+    ? cycle.cycleKey
+    : currentData.lastArchivedCycleKey || cycle.cycleKey;
+
+  await dutyRef.set(blanked);
+
+  return {
+    rolledOver: true,
+    archived,
+    duties: blanked,
+    archiveTitle,
+  };
+};
+
+/**
+ * Idempotently archives the outgoing month's duties (Thawhlawm Chhiartute & Ushers)
+ * into `archives` (category: 'Monthly Duty') and blanks out monthly fields on the 1st of each month (IST).
+ */
+export const archiveAndResetMonthlyDutiesIfDue = async (
+  db: any,
+  options?: { force?: boolean; now?: Date }
+): Promise<RolloverResult> => {
+  if (!db?.collection) {
+    return { rolledOver: false, archived: false, duties: null };
+  }
+
+  const now = options?.now || new Date();
+  const monthCycle = getLatestMonthlyCycle(now);
+  const dutyRef = db.collection('weeklyDuties').doc('current');
+  const dutySnap = await dutyRef.get();
+
+  if (!dutySnap.exists) {
+    return { rolledOver: false, archived: false, duties: null };
+  }
+
+  const currentData = dutySnap.data() as WeeklyDuty;
+  const due = Boolean(options?.force) || isMonthlyDutyExpired(currentData, now);
+
+  if (!due) {
+    // Initialize cycle stamp on legacy active-month records without clearing them
+    if (!currentData.lastMonthlyCycleKey) {
+      const stamped: WeeklyDuty = {
+        ...currentData,
+        lastMonthlyCycleKey: monthCycle.monthKey,
+        monthlyUpdatedAt: currentData.monthlyUpdatedAt || now.toISOString(),
+      };
+      await dutyRef.set(stamped, { merge: true });
+      return { rolledOver: false, archived: false, duties: stamped };
+    }
+    return { rolledOver: false, archived: false, duties: currentData };
+  }
+
+  let archived = false;
+  let archiveTitle: string | undefined;
+
+  if (hasMonthlyDutyContent(currentData)) {
+    const archiveDocId = options?.force
+      ? `monthly_duties_manual_${monthCycle.monthKey}_${now.getTime()}`
+      : `monthly_duties_${monthCycle.monthKey}`;
+
+    const archiveRef = db.collection('archives').doc(archiveDocId);
+    const shouldWriteArchive = options?.force
+      ? true
+      : currentData.lastMonthlyArchivedCycleKey !== monthCycle.monthKey &&
+        !(await archiveRef.get()).exists;
+
+    if (shouldWriteArchive) {
+      const archiveDate = options?.force
+        ? formatIstDateStr(now.getTime())
+        : monthCycle.prevMonthEndDateStr;
+      const archiveEntry = buildMonthlyDutyArchiveEntry(currentData, archiveDate);
+      await archiveRef.set(archiveEntry, { merge: true });
+      archived = true;
+      archiveTitle = archiveEntry.title;
+    }
+  }
+
+  const blanked = createBlankMonthlyDuty(currentData, monthCycle.monthKey);
+  blanked.lastMonthlyArchivedCycleKey = archived
+    ? monthCycle.monthKey
+    : currentData.lastMonthlyArchivedCycleKey || monthCycle.monthKey;
+
+  await dutyRef.set(blanked);
+
+  return {
+    rolledOver: true,
+    archived,
+    duties: blanked,
+    archiveTitle,
+  };
+};
+
+export const archiveAndResetAllDutiesIfDue = async (
+  db: any,
+  options?: { now?: Date }
+): Promise<{ weekly: RolloverResult; monthly: RolloverResult; latestDuties: WeeklyDuty | null }> => {
+  const weekly = await archiveAndResetWeeklyDutiesIfDue(db, options);
+  const monthly = await archiveAndResetMonthlyDutiesIfDue(db, options);
+  return {
+    weekly,
+    monthly,
+    latestDuties: monthly.duties || weekly.duties,
+  };
+};

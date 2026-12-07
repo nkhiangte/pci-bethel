@@ -4,15 +4,27 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { WeeklyDuty } from '../types';
 import { getConstants } from '../constants';
-import { Loader, Save, ArrowLeft, Plus, Trash, GripVertical, Share2, Copy, Check, MessageCircle, Send, Bell } from 'lucide-react';
+import { Loader, Save, ArrowLeft, Plus, Trash, GripVertical, Share2, Copy, Check, MessageCircle, Send, Bell, Archive, Clock, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { findContactByName, getWhatsAppLink, generateReminderMessage, getReminderTemplate, sendTwilioMessage } from '../services/notificationService';
+import {
+  archiveAndResetAllDutiesIfDue,
+  archiveAndResetMonthlyDutiesIfDue,
+  archiveAndResetWeeklyDutiesIfDue,
+  getLatestMonthlyCycle,
+  getLatestSunday5pmCycle,
+  hasMonthlyDutyContent,
+  hasWeeklyDutyContent,
+} from '../utils/weeklyDutyRollover';
 
 const AdminDuties: React.FC = () => {
   const { isAdmin } = useAuth();
   const [duties, setDuties] = useState<WeeklyDuty | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [archivingMode, setArchivingMode] = useState<'weekly' | 'monthly' | null>(null);
+  const [confirmArchiveType, setConfirmArchiveType] = useState<'weekly' | 'monthly' | null>(null);
+  const [rolloverBanner, setRolloverBanner] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [template, setTemplate] = useState('');
 
@@ -28,12 +40,40 @@ const AdminDuties: React.FC = () => {
   const fetchDuties = async () => {
     setLoading(true);
     if (!db || !db.collection) {
-        // Fallback for dev/offline
-        setDuties(getConstants('en').weeklyDuty); // Default
+        setDuties(getConstants('en').weeklyDuty);
         setLoading(false);
         return;
     }
     try {
+      const { weekly, monthly, latestDuties } = await archiveAndResetAllDutiesIfDue(db);
+      if (weekly.rolledOver || monthly.rolledOver) {
+        if (latestDuties) setDuties(latestDuties);
+        const messages: string[] = [];
+        if (weekly.rolledOver) {
+          messages.push(
+            weekly.archived
+              ? `Weekly rollover completed: "${weekly.archiveTitle || 'Previous Week'}" archived to Weekly Program and weekly fields cleared.`
+              : 'Weekly fields cleared for the new week (after Sunday 5:00 PM IST).'
+          );
+        }
+        if (monthly.rolledOver) {
+          messages.push(
+            monthly.archived
+              ? `Monthly rollover completed: "${monthly.archiveTitle || 'Previous Month'}" archived to Monthly Duties and Thawhlawm Chhiartute / Ushers cleared.`
+              : 'Monthly fields cleared for the new month.'
+          );
+        }
+        setRolloverBanner(messages.join(' '));
+        setLoading(false);
+        return;
+      }
+
+      if (latestDuties) {
+        setDuties(latestDuties);
+        setLoading(false);
+        return;
+      }
+
       const doc = await db.collection('weeklyDuties').doc('current').get();
       if (doc.exists) {
         setDuties(doc.data() as WeeklyDuty);
@@ -93,13 +133,62 @@ const AdminDuties: React.FC = () => {
       if (!db || !db.collection || !duties) return;
       setSaving(true);
       try {
-          await db.collection('weeklyDuties').doc('current').set(duties);
-          alert("Duties updated successfully!");
+          const weeklyCycle = getLatestSunday5pmCycle();
+          const monthlyCycle = getLatestMonthlyCycle();
+          const nowIso = new Date().toISOString();
+          const payload: WeeklyDuty = {
+              ...duties,
+              id: duties.id || 'current',
+              lastCycleKey: weeklyCycle.cycleKey,
+              updatedAt: nowIso,
+              lastMonthlyCycleKey: monthlyCycle.monthKey,
+              monthlyUpdatedAt: nowIso,
+          };
+          await db.collection('weeklyDuties').doc('current').set(payload);
+          setDuties(payload);
+          setRolloverBanner('Duties saved. Weekly fields auto-archive & reset every Sunday at 5:00 PM IST; monthly Thawhlawm Chhiartute & Ushers auto-archive & reset on the 1st of every month.');
       } catch (error) {
           console.error("Error saving:", error);
-          alert("Failed to save.");
+          setRolloverBanner('Failed to save duties. Please try again.');
       }
       setSaving(false);
+  };
+
+  const handleManualArchiveAndClear = async (mode: 'weekly' | 'monthly') => {
+      if (!db || !db.collection || !duties) return;
+      setArchivingMode(mode);
+      setConfirmArchiveType(null);
+      try {
+          const currentPayload: WeeklyDuty = {
+              ...duties,
+              id: duties.id || 'current',
+          };
+          await db.collection('weeklyDuties').doc('current').set(currentPayload);
+
+          if (mode === 'weekly') {
+              const weeklyCycle = getLatestSunday5pmCycle();
+              const result = await archiveAndResetWeeklyDutiesIfDue(db, { force: true });
+              if (result.duties) setDuties(result.duties);
+              setRolloverBanner(
+                  result.archived
+                      ? `Saved "${result.archiveTitle || 'Weekly Duties'}" to Archives (Weekly Program) and cleared weekly fields for the new week.`
+                      : `Cleared weekly fields for the new week. Next auto-reset: ${weeklyCycle.nextCutoffDisplay}.`
+              );
+          } else {
+              const monthlyCycle = getLatestMonthlyCycle();
+              const result = await archiveAndResetMonthlyDutiesIfDue(db, { force: true });
+              if (result.duties) setDuties(result.duties);
+              setRolloverBanner(
+                  result.archived
+                      ? `Saved "${result.archiveTitle || 'Monthly Duties'}" to Archives (Monthly Duties) and cleared Thawhlawm Chhiartute & Ushers for the new month.`
+                      : `Cleared monthly fields for the new month. Next auto-reset: ${monthlyCycle.nextCutoffDisplay}.`
+              );
+          }
+      } catch (error) {
+          console.error(`Error archiving & clearing ${mode} duties:`, error);
+          setRolloverBanner(`Failed to archive and clear ${mode} duties.`);
+      }
+      setArchivingMode(null);
   };
 
   // --- Notification Logic ---
@@ -267,23 +356,122 @@ _Hriattirna: A chunga hming tarlante khan mawhphurhna theuh i hlen ang u._`;
       <div className="bg-slate-50 min-h-screen py-12">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
               {/* Header */}
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
                   <div>
                       <Link to="/admin" className="text-slate-500 hover:text-church-600 flex items-center mb-2"><ArrowLeft size={16} className="mr-1"/> Dashboard</Link>
                       <h1 className="text-3xl font-serif font-bold text-church-900">Weekly Duties Manager</h1>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                       <button onClick={handleOpenSMS} className="flex items-center gap-2 bg-white text-slate-700 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition text-sm font-bold shadow-sm">
                           <Share2 size={16}/> SMS App
                       </button>
                       <button onClick={handleCopyText} className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-xl hover:bg-green-700 transition text-sm font-bold shadow-sm">
                           {copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied!' : 'Copy for WhatsApp'}
                       </button>
-                      <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 bg-church-600 text-white px-6 py-2 rounded-xl font-bold shadow-lg hover:bg-church-700 transition disabled:opacity-50">
+                      {confirmArchiveType === null ? (
+                          <>
+                              <button
+                                  onClick={() => setConfirmArchiveType('weekly')}
+                                  disabled={archivingMode !== null || saving}
+                                  className="flex items-center gap-2 bg-amber-50 text-amber-800 px-3.5 py-2 rounded-xl border border-amber-200 hover:bg-amber-100 transition text-sm font-bold shadow-sm disabled:opacity-50"
+                                  title="Save current weekly duties to Archives and clear weekly fields"
+                              >
+                                  <Archive size={16} /> Archive Weekly
+                              </button>
+                              <button
+                                  onClick={() => setConfirmArchiveType('monthly')}
+                                  disabled={archivingMode !== null || saving}
+                                  className="flex items-center gap-2 bg-teal-50 text-teal-800 px-3.5 py-2 rounded-xl border border-teal-200 hover:bg-teal-100 transition text-sm font-bold shadow-sm disabled:opacity-50"
+                                  title="Save current monthly Thawhlawm Chhiartute & Ushers to Archives and clear monthly fields"
+                              >
+                                  <Archive size={16} /> Archive Monthly
+                              </button>
+                          </>
+                      ) : (
+                          <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded-xl">
+                              <span className="text-xs font-bold text-amber-900">
+                                  Archive &amp; clear {confirmArchiveType}?
+                              </span>
+                              <button
+                                  onClick={() => handleManualArchiveAndClear(confirmArchiveType)}
+                                  disabled={archivingMode !== null}
+                                  className="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition disabled:opacity-50"
+                              >
+                                  {archivingMode ? 'Working...' : 'Confirm'}
+                              </button>
+                              <button
+                                  onClick={() => setConfirmArchiveType(null)}
+                                  className="px-2 py-1 bg-white text-slate-600 border border-slate-200 rounded-lg text-xs font-bold hover:bg-slate-50 transition"
+                              >
+                                  Cancel
+                              </button>
+                          </div>
+                      )}
+                      <button onClick={handleSave} disabled={saving || archivingMode !== null} className="flex items-center gap-2 bg-church-600 text-white px-6 py-2 rounded-xl font-bold shadow-lg hover:bg-church-700 transition disabled:opacity-50">
                           {saving ? <Loader className="animate-spin" size={20}/> : <Save size={20}/>} Save
                       </button>
                   </div>
               </div>
+
+              {/* Auto-Archive Schedule Bar */}
+              <div className="mb-6 bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 text-sm text-slate-700">
+                          <div className="p-2 bg-church-50 text-church-700 rounded-xl shrink-0">
+                              <Clock size={18} />
+                          </div>
+                          <div>
+                              <p className="font-bold text-slate-800">Weekly Rollover: Every Sunday, 5:00 PM IST</p>
+                              <p className="text-xs text-slate-500">
+                                  Next: <span className="font-semibold text-slate-700">{getLatestSunday5pmCycle().nextCutoffDisplay}</span>
+                                  {!hasWeeklyDutyContent(duties) && ' • Blank'}
+                              </p>
+                          </div>
+                      </div>
+                      <Link
+                          to="/archives?category=Weekly%20Program"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-church-700 hover:text-church-900 bg-church-50 hover:bg-church-100 px-2.5 py-1.5 rounded-lg border border-church-200 transition shrink-0"
+                      >
+                          <Archive size={13} /> Weekly Archives
+                      </Link>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 lg:border-l lg:border-slate-200 lg:pl-4">
+                      <div className="flex items-center gap-3 text-sm text-slate-700">
+                          <div className="p-2 bg-teal-50 text-teal-700 rounded-xl shrink-0">
+                              <Clock size={18} />
+                          </div>
+                          <div>
+                              <p className="font-bold text-slate-800">Monthly Rollover: 1st of Every Month, 12:00 AM IST</p>
+                              <p className="text-xs text-slate-500">
+                                  Next: <span className="font-semibold text-slate-700">{getLatestMonthlyCycle().nextCutoffDisplay}</span>
+                                  {!hasMonthlyDutyContent(duties) && ' • Blank'}
+                              </p>
+                          </div>
+                      </div>
+                      <Link
+                          to="/archives?category=Monthly%20Duty"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1.5 rounded-lg border border-teal-200 transition shrink-0"
+                      >
+                          <Archive size={13} /> Monthly Archives
+                      </Link>
+                  </div>
+              </div>
+
+              {rolloverBanner && (
+                  <div className="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-4 flex items-start justify-between gap-3 shadow-sm">
+                      <div className="flex items-start gap-2.5 text-sm font-medium">
+                          <CheckCircle2 size={18} className="text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{rolloverBanner}</span>
+                      </div>
+                      <button
+                          onClick={() => setRolloverBanner(null)}
+                          className="text-xs font-bold text-emerald-700 hover:text-emerald-900 px-2 py-1 rounded hover:bg-emerald-100 transition shrink-0"
+                      >
+                          Dismiss
+                      </button>
+                  </div>
+              )}
 
               <div className="space-y-8">
                   
@@ -292,12 +480,12 @@ _Hriattirna: A chunga hming tarlante khan mawhphurhna theuh i hlen ang u._`;
                       <h3 className="text-lg font-bold text-slate-800 mb-4">General Information</h3>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           <div>
-                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Month</label>
-                              <input className="w-full border p-3 rounded-lg" value={duties.month} onChange={e => handleFieldChange('month', e.target.value)} />
+                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Month (Monthly Roster)</label>
+                              <input className="w-full border p-3 rounded-lg" placeholder="e.g. December 2026" value={duties.month} onChange={e => handleFieldChange('month', e.target.value)} />
                           </div>
                           <div>
-                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Week Range</label>
-                              <input className="w-full border p-3 rounded-lg" value={duties.weekRange} onChange={e => handleFieldChange('weekRange', e.target.value)} />
+                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Week Range (Weekly Duties)</label>
+                              <input className="w-full border p-3 rounded-lg" placeholder="e.g. 07 - 13 December, 2026" value={duties.weekRange} onChange={e => handleFieldChange('weekRange', e.target.value)} />
                           </div>
                       </div>
                   </div>

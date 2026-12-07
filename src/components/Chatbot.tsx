@@ -3,6 +3,8 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { MessageCircle, X, Send, Loader, Minimize2, Maximize2, Sparkles } from 'lucide-react';
 import { getConstants } from '../constants';
 import { db } from '../services/firebase';
+import { WeeklyDuty } from '../types';
+import { applyWeeklyRolloverViewGuard } from '../utils/weeklyDutyRollover';
 
 interface Message {
   id: string;
@@ -117,7 +119,10 @@ const Chatbot: React.FC = () => {
         // Load Weekly Duties
         try {
            const sumDoc = await db.collection('weeklyDuties').doc('current').get();
-           if (sumDoc.exists) contextText += `== Weekly Duties ==\\n${safeStringify(sumDoc.data())}\\n`;
+           if (sumDoc.exists) {
+               const guarded = applyWeeklyRolloverViewGuard(sumDoc.data() as WeeklyDuty);
+               contextText += `== Weekly Duties ==\\n${safeStringify(guarded)}\\n`;
+           }
         } catch(e) {}
 
         // Load Events

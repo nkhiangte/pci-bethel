@@ -5,6 +5,7 @@ import { ChevronLeft, Users, UserCircle, ClipboardList } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getConstants } from '../constants';
+import { applyDutyRolloverViewGuard, getLatestMonthlyCycle } from '../utils/weeklyDutyRollover';
 
 const ThlaTinaRawngbawltute: React.FC = () => {
   const { language } = useLanguage();
@@ -26,7 +27,7 @@ const ThlaTinaRawngbawltute: React.FC = () => {
       try {
         const dutyDoc = await db.collection('weeklyDuties').doc('current').get();
         if (dutyDoc.exists) {
-          setWeeklyDuty(dutyDoc.data() as WeeklyDuty);
+          setWeeklyDuty(applyDutyRolloverViewGuard(dutyDoc.data() as WeeklyDuty));
         } else {
           setWeeklyDuty(staticDuty);
         }
@@ -39,6 +40,23 @@ const ThlaTinaRawngbawltute: React.FC = () => {
 
     fetchData();
   }, [staticDuty]);
+
+  useEffect(() => {
+    const MAX_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      const nextMonthly = getLatestMonthlyCycle().nextCutoffUtcMs;
+      const delayMs = Math.min(MAX_TIMEOUT_MS, Math.max(1000, nextMonthly - Date.now() + 1500));
+      timer = setTimeout(() => {
+        setWeeklyDuty(prev => applyDutyRolloverViewGuard(prev));
+        schedule();
+      }, delayMs);
+    };
+    schedule();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   if (loading) {
      return (

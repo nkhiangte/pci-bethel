@@ -47,7 +47,8 @@ const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="bg-church-900 text-slate-300 pt-12 pb-6">
+    <footer className="bg-church-900 text-slate-300 pt-0 pb-6">
+      <div className="h-[2px] w-full gold-lustre-bar mb-12" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           {/* Column 1: Info */}
@@ -107,13 +108,13 @@ const Footer: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="border-t border-slate-700 pt-6 flex flex-col md:flex-row justify-between items-center text-xs text-slate-400">
+        <div className="border-t border-church-800 pt-6 flex flex-col md:flex-row justify-between items-center text-xs text-slate-300">
           <p>&copy; {new Date().getFullYear()} {CHURCH_NAME}. {t.footer.rightsReserved}</p>
           <div className="mt-4 md:mt-0 flex items-center gap-4">
             <Link to="/privacy" className="hover:text-white transition">
               Privacy Policy
             </Link>
-            <span className="text-slate-600">|</span>
+            <span className="text-church-300/50">|</span>
             {currentUser ? (
               <button onClick={handleLogout} className="flex items-center hover:text-white transition">
                 <LogOut size={12} className="mr-1" /> {t.auth.logout}

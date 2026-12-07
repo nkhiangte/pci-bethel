@@ -101,7 +101,13 @@
         "pangparKhawitu": { "type": "string" },
         "thawhlawmChiartute": { "type": "array", "items": { "type": "string" } },
         "ushers": { "type": "array", "items": { "type": "string" } },
-        "servicePrograms": { "type": "object" }
+        "servicePrograms": { "type": "object" },
+        "lastCycleKey": { "type": "string" },
+        "lastArchivedCycleKey": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastMonthlyCycleKey": { "type": "string" },
+        "lastMonthlyArchivedCycleKey": { "type": "string" },
+        "monthlyUpdatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["month", "weekRange"]
     },

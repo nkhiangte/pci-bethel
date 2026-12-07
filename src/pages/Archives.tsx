@@ -11,7 +11,7 @@ import {
   ExternalLink, Play, Loader, Save, Folder, ArrowLeft,
   ChevronRight, Settings, Upload, Trash2, Cross, UserCheck, Calendar,
   BarChart3, LayoutList, TrendingUp, PieChart, FolderOpen, Briefcase, UserCog, FileDown,
-  FileSpreadsheet, FileUp, Search as SearchIcon
+  FileSpreadsheet, FileUp, Search as SearchIcon, ClipboardList
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -26,7 +26,8 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
   'Rawngbawltu te': Users,
   'Pastors': UserCheck,
   'Upa kal ta te': Cross,
-  'Weekly Program': Calendar
+  'Weekly Program': Calendar,
+  'Monthly Duty': ClipboardList
 };
 
 const DEFAULT_RAWNGBAWLTU_SUBCATEGORIES = [
@@ -90,6 +91,7 @@ const Archives: React.FC = () => {
 
   const ARCHIVE_SECTIONS = [
     { id: 'Weekly Program', label: t.archives.sections.weeklyProgram, icon: Calendar, color: 'bg-indigo-600', description: t.archives.descriptions.weeklyProgram },
+    { id: 'Monthly Duty', label: t.archives.sections.monthlyDuties, icon: ClipboardList, color: 'bg-teal-600', description: t.archives.descriptions.monthlyDuties },
     { id: 'Pastors', label: t.archives.sections.pastors, icon: UserCheck, color: 'bg-cyan-600', description: t.archives.descriptions.pastors },
     { id: 'Upa kal ta te', label: t.archives.sections.upaKalTaTe, icon: Cross, color: 'bg-slate-600', description: t.archives.descriptions.upaKalTaTe },
     { id: 'Rawngbawltu te', label: t.archives.sections.rawngbawltuTe, icon: Users, color: 'bg-church-600', description: t.archives.descriptions.rawngbawltuTe },
@@ -699,7 +701,7 @@ const Archives: React.FC = () => {
   }, [archives]);
 
   // Determine layout based on category
-  const isListView = selectedCategory === 'Pastors' || selectedCategory === 'Upa kal ta te' || selectedCategory === 'Weekly Program';
+  const isListView = selectedCategory === 'Pastors' || selectedCategory === 'Upa kal ta te' || selectedCategory === 'Weekly Program' || selectedCategory === 'Monthly Duty';
 
   // Helper for Breadcrumbs in Sunday School
   const getBreadcrumbTitle = () => {

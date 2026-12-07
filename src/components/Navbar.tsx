@@ -113,7 +113,7 @@ const Navbar: React.FC = () => {
               <img 
                 src={logoUrl} 
                 alt="PCI Logo" 
-                className="h-10 w-10 object-contain drop-shadow-sm bg-white rounded-full p-0.5" 
+                className="h-10 w-10 object-contain drop-shadow-sm bg-white rounded-full p-0.5 ring-2 ring-church-300/80" 
                 onError={(e) => {
                   e.currentTarget.src = "https://via.placeholder.com/40";
                   e.currentTarget.onerror = null;
@@ -263,7 +263,7 @@ const Navbar: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <Link to="/login" className="text-sm font-medium text-church-300 hover:text-white transition">
+                <Link to="/login" className="text-sm font-semibold text-church-200 hover:text-white transition">
                   {t.auth.signIn}
                 </Link>
               )}
@@ -273,7 +273,7 @@ const Navbar: React.FC = () => {
               <button
                 onClick={() => setIsOpen(!isOpen)}
                 type="button"
-                className="inline-flex items-center justify-center p-2 rounded-md text-slate-400 hover:text-white hover:bg-church-800 focus:outline-none"
+                className="inline-flex items-center justify-center p-2 rounded-md text-slate-200 hover:text-white hover:bg-church-800 focus:outline-none"
               >
                 <span className="sr-only">Open main menu</span>
                 {isOpen ? <X className="block h-6 w-6" /> : <Menu className="block h-6 w-6" />}
@@ -323,8 +323,8 @@ const Navbar: React.FC = () => {
                                         onClick={() => setIsOpen(false)}
                                         className={`block px-3 py-1.5 rounded-md text-sm font-medium ${
                                           isActive(subChild.path)
-                                            ? 'bg-church-800 text-white'
-                                            : 'text-slate-400 hover:bg-church-800 hover:text-white'
+                                            ? 'bg-church-800 text-church-200'
+                                            : 'text-slate-300 hover:bg-church-800 hover:text-white'
                                         }`}
                                       >
                                         {subChild.name}
@@ -428,6 +428,7 @@ const Navbar: React.FC = () => {
         isOpen={pathianRamModalOpen} 
         onClose={() => setPathianRamModalOpen(false)} 
       />
+      <div className="h-[2px] w-full gold-lustre-bar" />
     </nav>
   );
 };

@@ -122,7 +122,13 @@ export interface WeeklyDuty {
   midWeek: {
     nilai: any;
     inrinni: any;
-  }
+  };
+  lastCycleKey?: string;
+  lastArchivedCycleKey?: string;
+  updatedAt?: string;
+  lastMonthlyCycleKey?: string;
+  lastMonthlyArchivedCycleKey?: string;
+  monthlyUpdatedAt?: string;
 }
 
 // Records

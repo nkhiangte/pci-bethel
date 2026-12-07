@@ -103,7 +103,7 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
           <button 
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition"
+            className="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition"
           >
             <X size={18} />
           </button>

@@ -12,6 +12,7 @@ import { ShareButton } from '../components/ShareButton';
 import { useWeeklyEvents, parseLocalDate, normalizeTitle, getMizoDayName } from '../hooks/useWeeklyEvents';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
 import { getPublicShareUrl } from '../utils/shareUtils';
+import { applyDutyRolloverViewGuard, getLatestMonthlyCycle, getLatestSunday5pmCycle } from '../utils/weeklyDutyRollover';
 
 const Home: React.FC = () => {
   const { language, t } = useLanguage();
@@ -46,7 +47,9 @@ const Home: React.FC = () => {
 
     try {
         const dutyDoc = await db.collection('weeklyDuties').doc('current').get();
-        if (dutyDoc.exists) setWeeklyDuty(dutyDoc.data() as WeeklyDuty);
+        if (dutyDoc.exists) {
+            setWeeklyDuty(applyDutyRolloverViewGuard(dutyDoc.data() as WeeklyDuty));
+        }
 
         const newsSnap = await db.collection('announcements').orderBy('date', 'desc').get();
         const newsData = newsSnap.docs.map((doc: any) => {
@@ -80,6 +83,25 @@ const Home: React.FC = () => {
   useEffect(() => {
     fetchData();
   }, [fetchData, language]);
+
+  useEffect(() => {
+    const MAX_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      const nextWeekly = getLatestSunday5pmCycle().nextCutoffUtcMs;
+      const nextMonthly = getLatestMonthlyCycle().nextCutoffUtcMs;
+      const earliestNext = Math.min(nextWeekly, nextMonthly);
+      const delayMs = Math.min(MAX_TIMEOUT_MS, Math.max(1000, earliestNext - Date.now() + 1500));
+      timer = setTimeout(() => {
+        setWeeklyDuty(prev => applyDutyRolloverViewGuard(prev));
+        schedule();
+      }, delayMs);
+    };
+    schedule();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const trackVisitor = async () => {
@@ -213,11 +235,11 @@ const Home: React.FC = () => {
         </div>
         
         {latestNews.length > 0 ? (
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <div className="flex flex-col gap-6">
                     {paginatedNews.map((item, index) => (
                         <div key={`${item.id}-${index}`} className="relative group/card">
-                            <Link to={`/announcements/${item.id}`} className="flex flex-col sm:flex-row gap-4 bg-slate-50 rounded-xl p-4 border border-slate-100 hover:border-church-200 hover:shadow-sm transition">
+                            <Link to={`/announcements/${item.id}`} className="flex flex-col sm:flex-row gap-4 bg-slate-50 rounded-xl p-4 border border-slate-200 hover:border-church-400 hover:shadow-sm transition">
                                 {item.imageUrls && item.imageUrls.length > 0 ? (
                                     <div className="h-24 w-full sm:w-32 bg-slate-200 overflow-hidden relative shrink-0 rounded-lg">
                                         <img src={item.imageUrls[0]} alt={item.title} className="w-full h-full object-cover group-hover/card:scale-105 transition duration-500" />
@@ -227,14 +249,14 @@ const Home: React.FC = () => {
                                         <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover group-hover/card:scale-105 transition duration-500" />
                                     </div>
                                 ) : (
-                                    <div className="h-24 w-full sm:w-32 bg-church-50 flex items-center justify-center shrink-0 rounded-lg border border-church-100">
-                                         <Radio size={24} className="text-church-300" />
+                                    <div className="h-24 w-full sm:w-32 bg-church-50 flex items-center justify-center shrink-0 rounded-lg border border-church-200">
+                                         <Radio size={24} className="text-church-600" />
                                     </div>
                                 )}
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex items-center flex-wrap gap-2 mb-1">
-                                        <span className="text-[10px] font-bold text-church-600 bg-church-50 px-2 py-0.5 rounded uppercase tracking-wider">{item.category}</span>
-                                        <span className="text-xs font-bold text-slate-400">{item.date}</span>
+                                        <span className="text-[10px] font-bold text-church-700 bg-church-100 border border-church-200 px-2 py-0.5 rounded uppercase tracking-wider">{item.category}</span>
+                                        <span className="text-xs font-bold text-slate-500">{item.date}</span>
                                     </div>
                                     <h3 className="font-bold text-slate-900 mb-1 line-clamp-2 leading-snug group-hover/card:text-church-700 transition-colors">{item.title}</h3>
                                     <p className="text-slate-600 text-sm leading-relaxed mb-2 line-clamp-3">
@@ -432,42 +454,50 @@ const Home: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <Link to="/rawngbawltute" className="lg:col-span-8 bg-white border border-slate-200 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col group relative">
-                <div className="bg-church-900 text-white p-6 flex items-center justify-between gap-3">
+                <div className="bg-church-900 text-white p-6 flex items-center justify-between gap-3 border-b-2 border-church-400/60">
                     <div className="flex items-center gap-3">
-                        <ClipboardList size={22} className="text-church-400 group-hover:text-white transition-colors" />
+                        <ClipboardList size={22} className="text-church-300 group-hover:text-white transition-colors" />
                         <h4 className="text-sm font-black uppercase tracking-[0.2em]">{t.home.ministersMonth}</h4>
                     </div>
-                    <ArrowRight size={18} className="text-church-400 group-hover:translate-x-1 group-hover:text-white transition-all"/>
+                    <ArrowRight size={18} className="text-church-300 group-hover:translate-x-1 group-hover:text-white transition-all"/>
                 </div>
                 
                 <div className="p-8 md:p-10 grid md:grid-cols-12 gap-y-12 md:gap-x-12">
                     <div className="md:col-span-4 space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b-2 border-church-50">
+                        <div className="flex items-center gap-2 pb-2 border-b-2 border-church-200">
                             <Users size={16} className="text-church-600" />
-                            <h5 className="text-[11px] font-black text-slate-500 uppercase tracking-widest">{t.home.offeringCounters}</h5>
+                            <h5 className="text-[11px] font-black text-slate-600 uppercase tracking-widest">{t.home.offeringCounters}</h5>
                         </div>
-                        <div className="divide-y divide-slate-50">
-                            {weeklyDuty.thawhlawmChiartute?.map((name, i) => (
-                                <div key={i} className="flex items-center gap-3 py-1.5 group">
-                                    <div className="w-1 h-1 rounded-full bg-church-300 group-hover:bg-church-600 transition-colors"></div>
-                                    <span className="text-sm font-bold text-slate-700">{name}</span>
-                                </div>
-                            ))}
+                        <div className="divide-y divide-slate-100">
+                            {weeklyDuty.thawhlawmChiartute && weeklyDuty.thawhlawmChiartute.length > 0 ? (
+                                weeklyDuty.thawhlawmChiartute.map((name, i) => (
+                                    <div key={i} className="flex items-center gap-3 py-1.5 group">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-church-500 group-hover:bg-church-700 transition-colors"></div>
+                                        <span className="text-sm font-bold text-slate-800">{name}</span>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-xs italic text-slate-400 py-2">-</p>
+                            )}
                         </div>
                     </div>
 
                     <div className="md:col-span-8 space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b-2 border-church-50">
+                        <div className="flex items-center gap-2 pb-2 border-b-2 border-church-200">
                             <UserCircle size={16} className="text-church-600" />
-                            <h5 className="text-[11px] font-black text-slate-500 uppercase tracking-widest">{t.home.ushers}</h5>
+                            <h5 className="text-[11px] font-black text-slate-600 uppercase tracking-widest">{t.home.ushers}</h5>
                         </div>
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-0 divide-y divide-slate-50 border-t border-slate-50">
-                            {weeklyDuty.ushers?.map((name, i) => (
-                                <div key={i} className="flex items-center gap-2.5 py-1.5 border-b border-slate-50 group hover:bg-slate-50 transition-colors px-1">
-                                    <span className="text-[9px] font-black text-church-300 group-hover:text-church-600">#</span>
-                                    <span className="text-[12px] font-bold text-slate-600 truncate">{name}</span>
-                                </div>
-                            ))}
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-0 divide-y divide-slate-100 border-t border-slate-100">
+                            {weeklyDuty.ushers && weeklyDuty.ushers.length > 0 ? (
+                                weeklyDuty.ushers.map((name, i) => (
+                                    <div key={i} className="flex items-center gap-2.5 py-1.5 border-b border-slate-100 group hover:bg-slate-50 transition-colors px-1">
+                                        <span className="text-[10px] font-black text-church-600">#</span>
+                                        <span className="text-[12px] font-bold text-slate-700 truncate">{name}</span>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-xs italic text-slate-400 py-2">-</p>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -517,7 +547,7 @@ const Home: React.FC = () => {
          <div className="text-center mb-10 relative">
             <h2 className="text-2xl font-serif font-bold text-slate-900">{t.home.puipate}</h2>
             <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{t.home.clickBio}</p>
-            <div className="h-1 w-20 bg-church-500 mx-auto mt-3 rounded-full"></div>
+            <div className="h-1 w-24 gold-lustre-bar mx-auto mt-3 rounded-full"></div>
          </div>
          
          {/* Pastors & Pro Pastors */}

@@ -337,9 +337,9 @@ const SundaySchoolReportWidget: React.FC = () => {
                   <p className="text-2xl md:text-3xl font-black text-slate-200">{totalAbsent}</p>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-sm p-4 rounded-xl border border-white/10 col-span-2 sm:col-span-1">
+                <div className="bg-white/10 backdrop-blur-sm p-4 rounded-xl border border-church-300/30 col-span-2 sm:col-span-1">
                   <p className="text-[9px] font-black text-church-200 uppercase tracking-wider mb-1">Total Thawhlawm</p>
-                  <p className="text-2xl md:text-3xl font-black font-mono text-church-300">₹ {totalThawhlawm.toLocaleString()}</p>
+                  <p className="text-2xl md:text-3xl font-black font-mono gold-lustre-text">₹ {totalThawhlawm.toLocaleString()}</p>
                 </div>
               </div>
             </div>

@@ -935,7 +935,7 @@ const Records: React.FC = () => {
                                                     <th key={header} className="px-3 py-3 md:px-6 md:py-5 cursor-pointer hover:bg-slate-800 transition-colors group/th" onClick={() => handleSort(header)}>
                                                         <div className="flex items-center gap-1">
                                                             <span className="whitespace-nowrap">{t.records.theads[header as keyof typeof t.records.theads] || header}</span>
-                                                            <span className="ml-1">{sortConfig?.key === header ? (sortConfig.direction === 'asc' ? <ArrowUp size={12} className="text-church-400" /> : <ArrowDown size={12} className="text-church-400" />) : (<ArrowUpDown size={12} className="text-slate-600 group-hover/th:text-slate-400" />)}</span>
+                                                            <span className="ml-1">{sortConfig?.key === header ? (sortConfig.direction === 'asc' ? <ArrowUp size={12} className="text-church-300" /> : <ArrowDown size={12} className="text-church-300" />) : (<ArrowUpDown size={12} className="text-slate-300/70 group-hover/th:text-white" />)}</span>
                                                         </div>
                                                     </th>
                                                 ))}
@@ -1001,7 +1001,7 @@ const Records: React.FC = () => {
                                     )}
 
                                     <div className="bg-slate-900 p-8 rounded-[2rem] shadow-2xl text-white">
-                                        <h3 className="text-xs font-black uppercase tracking-[0.3em] text-slate-400 mb-6 flex items-center gap-2">
+                                        <h3 className="text-xs font-black uppercase tracking-[0.3em] text-church-200 mb-6 flex items-center gap-2">
                                             <UserCheck size={14} className="text-church-400" />
                                             Top Ministers
                                         </h3>

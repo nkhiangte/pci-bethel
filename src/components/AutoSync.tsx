@@ -2,6 +2,11 @@ import React, { useEffect } from 'react';
 import { db } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { sanitizeSundaySchoolReportHtml } from '../utils/sanitizeReport';
+import {
+    archiveAndResetAllDutiesIfDue,
+    getLatestMonthlyCycle,
+    getLatestSunday5pmCycle,
+} from '../utils/weeklyDutyRollover';
 
 export default function AutoSync() {
     const { isAdmin } = useAuth();
@@ -171,7 +176,50 @@ export default function AutoSync() {
             }
         };
         
+        const runDutyRollovers = async () => {
+            if (!isAdmin) return;
+            try {
+                await archiveAndResetAllDutiesIfDue(db);
+            } catch (e) {
+                console.error("Duty rollover error", e);
+            }
+        };
+
         sync();
+        runDutyRollovers();
+
+        const MAX_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        const scheduleNextRollover = () => {
+            if (!isAdmin) return;
+            if (timerId) clearTimeout(timerId);
+            const weeklyNext = getLatestSunday5pmCycle().nextCutoffUtcMs;
+            const monthlyNext = getLatestMonthlyCycle().nextCutoffUtcMs;
+            const earliestNext = Math.min(weeklyNext, monthlyNext);
+            // Cap delay under 32-bit timer max to handle month-long intervals safely
+            const delayMs = Math.min(MAX_TIMEOUT_MS, Math.max(1000, earliestNext - Date.now() + 1500));
+            timerId = setTimeout(async () => {
+                await runDutyRollovers();
+                scheduleNextRollover();
+            }, delayMs);
+        };
+
+        scheduleNextRollover();
+
+        const handleVisibilityOrFocus = () => {
+            if (document.visibilityState === 'visible') {
+                runDutyRollovers();
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+        window.addEventListener('focus', handleVisibilityOrFocus);
+
+        return () => {
+            if (timerId) clearTimeout(timerId);
+            document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+            window.removeEventListener('focus', handleVisibilityOrFocus);
+        };
     }, [isAdmin]);
     
     return null;
