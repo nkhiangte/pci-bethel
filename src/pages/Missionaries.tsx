@@ -6,13 +6,12 @@ import 'react-quill-new/dist/quill.snow.css';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { Missionary, ServiceHistory } from '../types';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 import { 
   Globe, MapPin, Loader, Plus, Edit, Trash, X, Save, 
   ChevronRight, BookOpen, Upload, User, Image as ImageIcon, Calendar, Trash2,
   Move, ZoomIn
 } from 'lucide-react';
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
 
 const Missionaries: React.FC = () => {
   const { isAdmin } = useAuth();
@@ -206,19 +205,11 @@ const Missionaries: React.FC = () => {
 
     setUploadingImage(true);
     try {
-        const formData = new FormData();
-        formData.append('image', file);
-        const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-            method: 'POST', body: formData,
-        });
-        const result = await response.json();
-        if (result.success) {
-            setEditingMissionary(prev => ({ ...prev, imageUrl: result.data.url }));
-        } else {
-            alert("Image upload failed.");
-        }
-    } catch (error) {
-        alert("Error connecting to image server.");
+        const downloadUrl = await uploadImageToFirebaseStorage(file, 'missionaries');
+        setEditingMissionary(prev => ({ ...prev, imageUrl: downloadUrl }));
+    } catch (error: any) {
+        console.error("Missionary image upload error:", error);
+        alert("Image upload failed: " + (error?.message || 'Unknown error'));
     } finally {
         setUploadingImage(false);
         if (fileInputRef.current) fileInputRef.current.value = '';

@@ -6,8 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import * as XLSX from 'xlsx';
 import { PathianRamModal } from '../components/PathianRamModal';
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 
 const CATEGORIES = [
   { id: 'pathian-ram', title: 'Pathian Ram', icon: Heart, color: 'bg-blue-600', description: 'General Fund, Ramthar & Tualchhung' },
@@ -169,16 +168,8 @@ const Thawhlawm: React.FC = () => {
       
       setIsSubmitting(true);
       try {
-          // 1. Upload Image to ImgBB
-          const imgFormData = new FormData();
-          imgFormData.append('image', screenshot);
-          const imgRes = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-              method: 'POST', body: imgFormData
-          });
-          const imgData = await imgRes.json();
-          
-          if (!imgData.success) throw new Error("Image upload failed");
-          const imageUrl = imgData.data.url;
+          // 1. Upload Receipt Screenshot to Firebase Storage
+          const imageUrl = await uploadImageToFirebaseStorage(screenshot, 'thawhlawm_receipts');
 
           // 2. Save Data to Firestore
           if (db && db.collection) {

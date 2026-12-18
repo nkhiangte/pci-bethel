@@ -3,9 +3,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { Staff } from '../types';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 import { Loader, Save, X, Trash2, AlertCircle, Move, ZoomIn, BookOpen, PlusCircle, Phone, Hand, Upload, Crop, Check, RotateCcw, Camera, Image as ImageIcon } from 'lucide-react';
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
 
 interface StaffEditModalProps {
   staff: Partial<Staff>;
@@ -202,28 +201,19 @@ const StaffEditModal: React.FC<StaffEditModalProps> = ({ staff, onClose, onSave,
   const uploadToImgBB = async (imageBlob: Blob) => {
       setIsUploading(true);
       try {
-          const formDataApi = new FormData();
-          formDataApi.append('image', imageBlob, 'profile-crop.jpg');
-          const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-              method: 'POST', body: formDataApi
-          });
-          const result = await response.json();
-          if (result.success) {
-              setFormData(prev => ({
-                  ...prev, 
-                  imageUrl: result.data.url,
-                  // Reset positioning since we baked it into the crop
-                  imagePositionX: 50,
-                  imagePositionY: 0,
-                  imageScale: 1
-              }));
-              setIsCropperOpen(false);
-          } else {
-              alert("Upload failed: " + (result.error?.message || 'Unknown error'));
-          }
-      } catch (error) {
+          const downloadUrl = await uploadImageToFirebaseStorage(imageBlob, 'staff_profiles');
+          setFormData(prev => ({
+              ...prev, 
+              imageUrl: downloadUrl,
+              // Reset positioning since we baked it into the crop
+              imagePositionX: 50,
+              imagePositionY: 0,
+              imageScale: 1
+          }));
+          setIsCropperOpen(false);
+      } catch (error: any) {
           console.error("Upload error", error);
-          alert("Network error during upload.");
+          alert("Upload failed: " + (error?.message || 'Unknown error'));
       } finally {
           setIsUploading(false);
       }

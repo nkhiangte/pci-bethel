@@ -11,6 +11,7 @@ import { Announcement } from '../types';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
 import { ShareButton } from '../components/ShareButton';
 import { getPublicShareUrl } from '../utils/shareUtils';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 import { Bell, Plus, Edit, Trash, X, Save, Loader, AlertCircle, Image as ImageIcon, Upload, Trash2, ZoomIn, Type, Play, Youtube, PlusCircle, ArrowRight } from 'lucide-react';
 
 const quillModules = {
@@ -32,8 +33,6 @@ const quillFormats = [
   'list', 'bullet',
   'link', 'blockquote', 'code-block'
 ];
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49'; 
 
 const getYouTubeId = (url: string | undefined) => {
     if (!url) return null;
@@ -157,35 +156,37 @@ const Announcements: React.FC = () => {
     try {
       const newUrls: string[] = [];
       const newCaps: string[] = [];
+      let failedCount = 0;
+      let lastErrorMessage = '';
       
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const formData = new FormData();
-        formData.append('image', file);
-
-        const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-          method: 'POST',
-          body: formData,
-        });
-
-        const result = await response.json();
-        if (result.success) {
-          newUrls.push(result.data.url);
+        try {
+          const downloadUrl = await uploadImageToFirebaseStorage(file, 'announcements');
+          newUrls.push(downloadUrl);
           newCaps.push(''); // Initial empty caption
-        } else {
-          console.error("Image upload failed for a file:", result.error?.message);
+        } catch (fileError: any) {
+          failedCount++;
+          lastErrorMessage = fileError?.message || 'Unknown error';
+          console.error("Image upload failed for a file:", fileError);
         }
       }
 
-      setEditForm(prev => ({ 
-        ...prev, 
-        imageUrls: [...(prev.imageUrls || []), ...newUrls],
-        imageCaptions: [...(prev.imageCaptions || []), ...newCaps]
-      }));
+      if (newUrls.length > 0) {
+        setEditForm(prev => ({ 
+          ...prev, 
+          imageUrls: [...(prev.imageUrls || []), ...newUrls],
+          imageCaptions: [...(prev.imageCaptions || []), ...newCaps]
+        }));
+      }
+
+      if (failedCount > 0) {
+        alert(`${failedCount} image(s) failed to upload to Firebase Storage: ${lastErrorMessage}`);
+      }
       
-    } catch (error) {
+    } catch (error: any) {
       console.error("Upload error:", error);
-      alert("Error connecting to image server.");
+      alert(`Image upload failed: ${error?.message || 'Unknown error'}`);
     } finally {
       setUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

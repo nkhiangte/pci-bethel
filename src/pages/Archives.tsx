@@ -14,8 +14,7 @@ import {
   FileSpreadsheet, FileUp, Search as SearchIcon, ClipboardList
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
   'Document': FileText,
@@ -518,19 +517,27 @@ const Archives: React.FC = () => {
     setUploadingImage(true);
     try {
         const newUrls: string[] = [];
+        let failedCount = 0;
+        let lastErrorMessage = '';
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
-            const formData = new FormData();
-            formData.append('image', file);
-            const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-                method: 'POST', body: formData,
-            });
-            const result = await response.json();
-            if (result.success) newUrls.push(result.data.url);
+            try {
+                const downloadUrl = await uploadImageToFirebaseStorage(file, 'archives');
+                newUrls.push(downloadUrl);
+            } catch (fileError: any) {
+                failedCount++;
+                lastErrorMessage = fileError?.message || 'Unknown error';
+                console.error("Archive image upload failed:", fileError);
+            }
         }
-        setEditingArchive(prev => ({ ...prev, imageUrls: [...(prev.imageUrls || []), ...newUrls] }));
-    } catch (error) {
-        alert("Upload failed.");
+        if (newUrls.length > 0) {
+            setEditingArchive(prev => ({ ...prev, imageUrls: [...(prev.imageUrls || []), ...newUrls] }));
+        }
+        if (failedCount > 0) {
+            alert(`${failedCount} image(s) failed to upload: ${lastErrorMessage}`);
+        }
+    } catch (error: any) {
+        alert("Upload failed: " + (error?.message || 'Unknown error'));
     } finally {
         setUploadingImage(false);
         if (fileInputRef.current) fileInputRef.current.value = '';

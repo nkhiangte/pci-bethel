@@ -57,27 +57,61 @@ export async function compressImageToDataUrl(file: File | Blob, maxWidth = 1200,
 }
 
 /**
- * Upload image to Firebase Storage first, with ImgBB fallback
+ * Upload an image File or Blob directly to Firebase Storage and return its public HTTPS download URL.
  */
-export async function uploadImageToHosting(fileOrBlob: File | Blob): Promise<string> {
-  // 1. Try Firebase Storage if available
+export async function uploadImageToFirebaseStorage(
+  fileOrBlob: File | Blob,
+  folder = 'uploads'
+): Promise<string> {
+  if (!storage || typeof storage.ref !== 'function') {
+    throw new Error('Firebase Storage is not initialized.');
+  }
+
+  const rawExt =
+    fileOrBlob instanceof File && fileOrBlob.name.includes('.')
+      ? fileOrBlob.name.split('.').pop()?.toLowerCase()
+      : fileOrBlob.type?.split('/')[1]?.toLowerCase();
+  const normalizedExt = (rawExt || 'jpg').replace(/[^a-z0-9]/g, '') || 'jpg';
+  const extension = normalizedExt === 'jpeg' ? 'jpg' : normalizedExt;
+
+  const cleanFolder = folder.replace(/^\/+|\/+$/g, '') || 'uploads';
+  const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${extension}`;
+  const storageRef = storage.ref().child(`${cleanFolder}/${fileName}`);
+  const metadata = fileOrBlob.type ? { contentType: fileOrBlob.type } : undefined;
+
+  const snapshot = await storageRef.put(fileOrBlob, metadata);
+  const downloadUrl = await snapshot.ref.getDownloadURL();
+  if (!downloadUrl) {
+    throw new Error('Could not retrieve Firebase Storage download URL.');
+  }
+  return downloadUrl;
+}
+
+/**
+ * Upload image to Firebase Storage first, with optional ImgBB and compressed data URL fallbacks
+ */
+export async function uploadImageToHosting(
+  fileOrBlob: File | Blob,
+  options?: { folder?: string; allowBase64Fallback?: boolean }
+): Promise<string> {
+  const folder = options?.folder || 'about_images';
+  const allowBase64Fallback = options?.allowBase64Fallback ?? true;
+
+  // 1. Try Firebase Storage first
+  let firebaseError: unknown = null;
   if (storage && typeof storage.ref === 'function') {
     try {
-      const extension = fileOrBlob.type ? fileOrBlob.type.split('/')[1] || 'jpg' : 'jpg';
-      const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${extension}`;
-      const storageRef = storage.ref().child(`about_images/${fileName}`);
-      
-      const snapshot = await storageRef.put(fileOrBlob);
-      const downloadUrl = await snapshot.ref.getDownloadURL();
-      if (downloadUrl) {
-        return downloadUrl;
-      }
+      return await uploadImageToFirebaseStorage(fileOrBlob, folder);
     } catch (firebaseErr) {
-      console.warn('Firebase Storage upload failed or not configured, trying ImgBB fallback:', firebaseErr);
+      firebaseError = firebaseErr;
+      console.warn('Firebase Storage upload failed, trying ImgBB fallback:', firebaseErr);
     }
+  } else {
+    firebaseError = new Error('Firebase Storage is not initialized.');
   }
 
   // 2. Fallback to ImgBB
+  let imgbbError: unknown = null;
   try {
     const formData = new FormData();
     formData.append('image', fileOrBlob);
@@ -91,13 +125,21 @@ export async function uploadImageToHosting(fileOrBlob: File | Blob): Promise<str
     if (result.success && result.data && result.data.url) {
       return result.data.url;
     }
+    imgbbError = new Error(result.error?.message || 'ImgBB upload failed');
   } catch (imgbbErr) {
+    imgbbError = imgbbErr;
     console.error('ImgBB upload error:', imgbbErr);
   }
 
-  // 3. Last resort fallback: return compressed small data URL so app never crashes
-  console.warn('Both Firebase Storage and ImgBB failed, using compressed fallback');
-  return await compressImageToDataUrl(fileOrBlob, 600, 0.6);
+  // 3. Last resort fallback: return compressed small data URL when allowed
+  if (allowBase64Fallback) {
+    console.warn('Both Firebase Storage and ImgBB failed, using compressed fallback');
+    return await compressImageToDataUrl(fileOrBlob, 600, 0.6);
+  }
+
+  const fbMsg = firebaseError instanceof Error ? firebaseError.message : String(firebaseError || 'Unknown error');
+  const bbMsg = imgbbError instanceof Error ? imgbbError.message : String(imgbbError || 'Unavailable');
+  throw new Error(`Image upload failed. Firebase Storage: ${fbMsg}. Fallback: ${bbMsg}`);
 }
 
 /**

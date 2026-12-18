@@ -2,9 +2,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 import { Users, MapPin, ChevronDown, ChevronUp, Database, Loader, Plus, Edit, Trash, X, Save, Upload, Trash2, Globe, LocateFixed } from 'lucide-react';
 
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
 const BASE_MAP_URL = 'https://www.google.com/maps/d/embed?mid=1Xns6BCmnqrgImcTeDiWKwYGyRqS_zJo&ehbc=2E312F';
 
 interface UpaBialData {
@@ -306,19 +306,11 @@ const UpaBial: React.FC = () => {
 
     setUploadingImage(true);
     try {
-        const formData = new FormData();
-        formData.append('image', file);
-        const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-            method: 'POST', body: formData,
-        });
-        const result = await response.json();
-        if (result.success) {
-            setEditingBial(prev => ({ ...prev, imageUrl: result.data.url }));
-        } else {
-            alert("Image upload failed.");
-        }
-    } catch (error) {
-        alert("Error connecting to image server.");
+        const downloadUrl = await uploadImageToFirebaseStorage(file, 'upa_bial');
+        setEditingBial(prev => ({ ...prev, imageUrl: downloadUrl }));
+    } catch (error: any) {
+        console.error("UpaBial image upload error:", error);
+        alert("Image upload failed: " + (error?.message || 'Unknown error'));
     } finally {
         setUploadingImage(false);
         if (fileInputRef.current) fileInputRef.current.value = '';

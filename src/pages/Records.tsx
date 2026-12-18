@@ -14,8 +14,7 @@ import {
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-
-const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 
 type RecordType = 'baptism' | 'wedding' | 'death' | 'inkhawmpui' | 'gospelCamping' | 'pemDawnsawn';
 type ViewMode = 'selection' | 'details';
@@ -140,31 +139,20 @@ const Records: React.FC = () => {
 
         setUploadingFolderId(targetId);
         try {
-            const formData = new FormData();
-            formData.append('image', file);
-            const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-                method: 'POST', body: formData,
-            });
-            const result = await response.json();
-            
-            if (result.success) {
-                const newUrl = result.data.url;
-                
-                // Update Firebase
-                if (db && db.collection) {
-                    await db.collection('settings').doc('recordImages').set({
-                        [targetId]: newUrl
-                    }, { merge: true });
-                }
+            const newUrl = await uploadImageToFirebaseStorage(file, 'record_covers');
 
-                // Update Local State
-                setFolderImages(prev => ({ ...prev, [targetId]: newUrl }));
-            } else {
-                alert("Image upload failed.");
+            // Update Firebase
+            if (db && db.collection) {
+                await db.collection('settings').doc('recordImages').set({
+                    [targetId]: newUrl
+                }, { merge: true });
             }
-        } catch (error) {
+
+            // Update Local State
+            setFolderImages(prev => ({ ...prev, [targetId]: newUrl }));
+        } catch (error: any) {
             console.error("Upload error:", error);
-            alert("Error connecting to image server.");
+            alert("Image upload failed: " + (error?.message || 'Unknown error'));
         } finally {
             setUploadingFolderId(null);
             if (folderImageInputRef.current) folderImageInputRef.current.value = '';
