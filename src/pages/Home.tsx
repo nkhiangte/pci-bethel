@@ -410,9 +410,9 @@ const Home: React.FC = () => {
                                                     <span className="font-semibold text-slate-900">{t.events.hruaitu}:</span> {event.program.hruaitu}
                                                 </p>
                                             )}
-                                            {event.program.tantu && (
+                                            {event.program.tantu?.trim() && (
                                                 <p className="text-sm text-slate-700 font-medium line-clamp-1">
-                                                    <span className="font-semibold text-slate-900">{t.events.tantu}:</span> {event.program.tantu}
+                                                    <span className="font-semibold text-slate-900">{t.events.tantu}:</span> {event.program.tantu.trim()}
                                                 </p>
                                             )}
                                             {event.program.thuhriltu && (
@@ -423,6 +423,11 @@ const Home: React.FC = () => {
                                             {event.program.thupui && (
                                                 <p className="text-sm text-slate-700 font-medium line-clamp-1">
                                                     <span className="font-semibold text-slate-900">{topicLabel}:</span> {event.program.thupui}
+                                                </p>
+                                            )}
+                                            {event.program.specialItems?.trim() && (
+                                                <p className="text-sm text-church-800 font-medium line-clamp-1">
+                                                    <span className="font-semibold text-slate-900">{t.events.specialItems}:</span> {event.program.specialItems.trim()}
                                                 </p>
                                             )}
                                         </div>

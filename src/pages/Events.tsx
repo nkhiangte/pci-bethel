@@ -104,6 +104,7 @@ const Events: React.FC = () => {
             if (ev.program.thuhriltu) description += `  Thuhriltu / Thupui Hawngtu: ${ev.program.thuhriltu}\n`;
             if (ev.program.thupui) description += `  Thupui: ${ev.program.thupui}\n`;
             if (ev.program.tantu) description += `  Ṭantu: ${ev.program.tantu}\n`;
+            if (ev.program.specialItems?.trim()) description += `  Special Items: ${ev.program.specialItems.trim()}\n`;
           }
           description += `\n`;
         });
@@ -141,6 +142,7 @@ const Events: React.FC = () => {
         tantu: '', 
         thuhriltu: '', 
         thupui: '', 
+        specialItems: '',
         ...event.program 
       } 
     });
@@ -171,7 +173,7 @@ const Events: React.FC = () => {
       location: 'Biak In',
       isBeihrual: isBeihrual,
       holidayType,
-      program: { hruaitu: '', tantu: '', thuhriltu: '', thupui: '' }
+      program: { hruaitu: '', tantu: '', thuhriltu: '', thupui: '', specialItems: '' }
     });
     setIsEditing(true);
   };
@@ -262,7 +264,7 @@ const Events: React.FC = () => {
 
   const filledCount = septEvents.filter(ev => {
     const p = ev.program || {};
-    return !!(p.hruaitu && p.tantu && p.thuhriltu);
+    return !!(p.hruaitu?.trim() && p.thuhriltu?.trim());
   }).length;
 
   const isFormSunday = editForm.date ? parseLocalDate(editForm.date).getDay() === 0 : false;
@@ -279,7 +281,7 @@ const Events: React.FC = () => {
   const newYearEvents = festiveEvents.filter(ev => (ev.holidayType ?? getHolidayType(ev.date)) === 'newYear');
   const festiveFilledCount = festiveEvents.filter(ev => {
     const p = ev.program || {};
-    return !!(p.hruaitu && p.tantu && p.thuhriltu);
+    return !!(p.hruaitu?.trim() && p.thuhriltu?.trim());
   }).length;
 
   const formSpeakerLabel = normalizeTitle(editForm.title || '').includes('sunday school') 
@@ -606,10 +608,11 @@ const Events: React.FC = () => {
                       
                       {hasProgramDetails ? (
                           <div className="bg-slate-50 p-4 sm:p-5 rounded-xl my-3 space-y-1.5 border border-slate-100">
-                              <ProgramItem label={t.events.hruaitu} value={event.program?.hruaitu} />
-                              <ProgramItem label={t.events.tantu} value={event.program?.tantu} />
-                              <ProgramItem label={speakerLabel} value={event.program?.thuhriltu} highlight={true} />
-                              <ProgramItem label={topicLabel} value={event.program?.thupui} />
+                              <ProgramItem label={t.events.hruaitu} value={event.program?.hruaitu?.trim()} />
+                              <ProgramItem label={t.events.tantu} value={event.program?.tantu?.trim()} />
+                              <ProgramItem label={speakerLabel} value={event.program?.thuhriltu?.trim()} highlight={true} />
+                              <ProgramItem label={topicLabel} value={event.program?.thupui?.trim()} />
+                              <ProgramItem label={t.events.specialItems} value={event.program?.specialItems?.trim()} />
                           </div>
                       ) : (
                           <div className="bg-slate-50/70 p-4 rounded-xl my-3 border border-dashed border-slate-300 text-slate-600 text-xs italic flex items-center justify-between">
@@ -657,8 +660,8 @@ const Events: React.FC = () => {
                   ) : (
                     section.items.map((event) => {
                       const dateObj = parseLocalDate(event.date);
-                      const hasProgram = event.program && (event.program.hruaitu || event.program.tantu || event.program.thuhriltu || event.program.thupui);
-                      const isComplete = !!(event.program?.hruaitu && event.program?.tantu && event.program?.thuhriltu);
+                      const hasProgram = event.program && (event.program.hruaitu?.trim() || event.program.tantu?.trim() || event.program.thuhriltu?.trim() || event.program.thupui?.trim() || event.program.specialItems?.trim());
+                      const isComplete = !!(event.program?.hruaitu?.trim() && event.program?.thuhriltu?.trim());
 
                       return (
                         <div key={event.id} className={`bg-white rounded-2xl shadow-sm border transition overflow-hidden p-5 flex flex-col md:flex-row gap-5 items-start md:items-center justify-between ${section.isXmas ? 'border-rose-200 hover:border-rose-300' : 'border-amber-200 hover:border-amber-400'}`}>
@@ -692,14 +695,16 @@ const Events: React.FC = () => {
 
                                   {hasProgram ? (
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 mt-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                                          <div>
+                                          <div className={event.program?.tantu?.trim() ? '' : 'sm:col-span-2'}>
                                               <span className="font-bold text-slate-600">{t.events.hruaitu}: </span>
                                               <span className="font-semibold text-slate-900">{event.program?.hruaitu || '—'}</span>
                                           </div>
-                                          <div>
-                                              <span className="font-bold text-slate-600">{t.events.tantu}: </span>
-                                              <span className="font-semibold text-slate-900">{event.program?.tantu || '—'}</span>
-                                          </div>
+                                          {event.program?.tantu?.trim() && (
+                                              <div>
+                                                  <span className="font-bold text-slate-600">{t.events.tantu}: </span>
+                                                  <span className="font-semibold text-slate-900">{event.program.tantu.trim()}</span>
+                                              </div>
+                                          )}
                                           <div className="sm:col-span-2">
                                               <span className="font-bold text-church-700">{t.events.thuhriltu}: </span>
                                               <span className="font-bold text-slate-900">{event.program?.thuhriltu || '—'}</span>
@@ -708,6 +713,15 @@ const Events: React.FC = () => {
                                               <div className="sm:col-span-2">
                                                   <span className="font-bold text-slate-600">{t.events.thupui}: </span>
                                                   <span className="font-medium text-slate-800 italic">{event.program?.thupui}</span>
+                                              </div>
+                                          )}
+                                          {event.program?.specialItems?.trim() && (
+                                              <div className="sm:col-span-2 flex items-start gap-1.5 pt-1 border-t border-slate-200/70">
+                                                  <Music size={12} className="text-church-600 mt-0.5 shrink-0" />
+                                                  <div>
+                                                      <span className="font-bold text-slate-600">{t.events.specialItems}: </span>
+                                                      <span className="font-semibold text-church-900">{event.program.specialItems.trim()}</span>
+                                                  </div>
                                               </div>
                                           )}
                                       </div>
@@ -756,8 +770,8 @@ const Events: React.FC = () => {
                     const dateObj = parseLocalDate(event.date);
                     const isSunday = dateObj.getDay() === 0;
                     const isSundaySchool = normalizeTitle(event.title).includes('sunday school');
-                    const hasProgram = event.program && (event.program.hruaitu || event.program.tantu || event.program.thuhriltu || event.program.thupui);
-                    const isComplete = event.program?.hruaitu && event.program?.tantu && event.program?.thuhriltu;
+                    const hasProgram = event.program && (event.program.hruaitu?.trim() || event.program.tantu?.trim() || event.program.thuhriltu?.trim() || event.program.thupui?.trim() || event.program.specialItems?.trim());
+                    const isComplete = !!(event.program?.hruaitu?.trim() && event.program?.thuhriltu?.trim());
 
                     const speakerLabel = isSundaySchool ? "Zirtirtu" : (isSunday ? t.events.thuhriltu : t.events.thupuiHawngtu);
                     const topicLabel = isSundaySchool ? "Zirlai" : t.events.thupui;
@@ -792,14 +806,16 @@ const Events: React.FC = () => {
 
                                 {hasProgram ? (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 mt-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                                        <div>
+                                        <div className={event.program?.tantu?.trim() ? '' : 'sm:col-span-2'}>
                                             <span className="font-bold text-slate-500">{t.events.hruaitu}: </span>
                                             <span className="font-semibold text-slate-900">{event.program?.hruaitu || '—'}</span>
                                         </div>
-                                        <div>
-                                            <span className="font-bold text-slate-500">{t.events.tantu}: </span>
-                                            <span className="font-semibold text-slate-900">{event.program?.tantu || '—'}</span>
-                                        </div>
+                                        {event.program?.tantu?.trim() && (
+                                            <div>
+                                                <span className="font-bold text-slate-500">{t.events.tantu}: </span>
+                                                <span className="font-semibold text-slate-900">{event.program.tantu.trim()}</span>
+                                            </div>
+                                        )}
                                         <div className="sm:col-span-2">
                                             <span className="font-bold text-church-700">{speakerLabel}: </span>
                                             <span className="font-bold text-slate-900">{event.program?.thuhriltu || '—'}</span>
@@ -808,6 +824,15 @@ const Events: React.FC = () => {
                                             <div className="sm:col-span-2">
                                                 <span className="font-bold text-slate-500">{topicLabel}: </span>
                                                 <span className="font-medium text-slate-800 italic">{event.program?.thupui}</span>
+                                            </div>
+                                        )}
+                                        {event.program?.specialItems?.trim() && (
+                                            <div className="sm:col-span-2 flex items-start gap-1.5 pt-1 border-t border-slate-200/70">
+                                                <Music size={12} className="text-church-600 mt-0.5 shrink-0" />
+                                                <div>
+                                                    <span className="font-bold text-slate-600">{t.events.specialItems}: </span>
+                                                    <span className="font-semibold text-church-900">{event.program.specialItems.trim()}</span>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -959,6 +984,25 @@ const Events: React.FC = () => {
                             suggestions={suggestions}
                             placeholder={isFormBeihrual ? (t.events.form.placeholders.thupuiHawngtu || 'Thupui hawngtu hming') : t.events.form.placeholders.preacher}
                         />
+
+                        <div>
+                            <label className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+                                <span className="flex items-center gap-1.5">
+                                    <Music size={13} className="text-church-600" />
+                                    {t.events.specialItems}
+                                </span>
+                                <span className="text-[10px] font-semibold normal-case tracking-normal text-slate-500">
+                                    {language === 'mizo' ? 'Awm loh chuan dah awl' : 'Optional — hidden if empty'}
+                                </span>
+                            </label>
+                            <textarea
+                                rows={2}
+                                className="w-full border border-slate-200 p-2.5 rounded-xl focus:ring-2 focus:ring-church-500 outline-none text-sm font-medium transition resize-none"
+                                value={editForm.program?.specialItems || ''}
+                                onChange={e => setEditForm({...editForm, program: {...editForm.program, specialItems: e.target.value}})}
+                                placeholder={t.events.form.placeholders.specialItems}
+                            />
+                        </div>
                     </div>
                 </div>
 

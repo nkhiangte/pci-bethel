@@ -120,6 +120,7 @@ export const translations = {
       thuhriltu: 'Thuhriltu (Speaker)',
       thupuiHawngtu: 'Thupui Hawngtu',
       thupui: 'Thupui (Topic)',
+      specialItems: 'Special Items / Choir',
       beihrual: 'Beihrual',
       beihrualTitle: 'September Beihrual Program',
       beihrualMonthBadge: 'Beihrual Thla (September)',
@@ -152,6 +153,7 @@ export const translations = {
           thupuiHawngtu: 'Thupui hawngtu hming',
           topic: 'Sermon or discussion topic',
           reader: 'Name of person reading/praying',
+          specialItems: 'e.g. Kohhran Zaipawl, KTP Zaipawl, Solo',
         }
       },
       deleteConfirm: 'Confirm Delete',
@@ -645,6 +647,7 @@ export const translations = {
       thuhriltu: 'Thuhriltu',
       thupuiHawngtu: 'Thupui Hawngtu',
       thupui: 'Thupui',
+      specialItems: 'Zaipawl / Special Item',
       beihrual: 'Beihrual',
       beihrualTitle: 'September Beihrual Program',
       beihrualMonthBadge: 'Beihrual Thla (September)',
@@ -677,6 +680,7 @@ export const translations = {
           thupuiHawngtu: 'Thupui hawngtu hming',
           topic: 'Inkhawm / sermon thupui',
           reader: 'Ṭantu hming',
+          specialItems: 'ent. Kohhran Zaipawl, KTP Zaipawl, Solo',
         }
       },
       deleteConfirm: 'Paih i duh tak tak em?',

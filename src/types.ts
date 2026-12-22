@@ -42,6 +42,7 @@ export interface Event {
     thuhriltu?: string;
     thupui?: string;
     thupuiHawngtu?: string;
+    specialItems?: string;
     [key: string]: string | undefined;
   };
 }
