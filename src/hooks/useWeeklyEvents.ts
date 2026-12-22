@@ -84,6 +84,39 @@ export const isSeptemberDate = (dateOrStr: Date | string) => {
     return d.getMonth() === 8; // September is month 8 (0-indexed)
 };
 
+export const isChristmasDate = (dateOrStr: Date | string) => {
+    const d = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
+    return d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 26;
+};
+
+export const isNewYearDate = (dateOrStr: Date | string) => {
+    const d = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
+    const m = d.getMonth();
+    const day = d.getDate();
+    return (m === 11 && day === 31) || (m === 0 && (day === 1 || day === 2));
+};
+
+export const getHolidayType = (dateOrStr: Date | string): 'christmas' | 'newYear' | undefined => {
+    if (isChristmasDate(dateOrStr)) return 'christmas';
+    if (isNewYearDate(dateOrStr)) return 'newYear';
+    return undefined;
+};
+
+export const isFestiveDate = (dateOrStr: Date | string) => {
+    return !!getHolidayType(dateOrStr);
+};
+
+// Evening services start at 06:30 PM in Nov (10), Dec (11), Jan (0), and Feb (1); 07:00 PM otherwise
+export const isWinterTimeMonth = (dateOrStr: Date | string): boolean => {
+    const d = typeof dateOrStr === 'string' ? parseLocalDate(dateOrStr) : dateOrStr;
+    const m = d.getMonth();
+    return m === 10 || m === 11 || m === 0 || m === 1;
+};
+
+export const getEveningServiceTime = (dateOrStr: Date | string): string => {
+    return isWinterTimeMonth(dateOrStr) ? '06:30 PM' : '07:00 PM';
+};
+
 export const normalizeTitle = (title: string) => {
     return title.toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
 };
@@ -106,8 +139,47 @@ export const timeToMinutes = (timeStr: string) => {
     return hours * 60 + minutes;
 };
 
+// Generates annual recurring templates for Christmas (Dec 24-26) and New Year (Dec 31-Jan 2)
+export const getFestiveDayTemplates = (date: Date) => {
+    const month = date.getMonth();
+    const day = date.getDate();
+    const dayOfWeek = date.getDay();
+    const eveningTime = getEveningServiceTime(date);
+    const templates: { name: string; time: string; dayOfWeek: number; holidayType?: 'christmas' | 'newYear' }[] = [];
+
+    if (month === 11 && day === 24) {
+        if (dayOfWeek === 0) {
+            templates.push({ name: 'Sunday School', time: '10:30 AM', dayOfWeek: 0 });
+            templates.push({ name: 'Chawhnu Inkhawm', time: '01:30 PM', dayOfWeek: 0 });
+        }
+        templates.push({ name: 'Urlawk Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'christmas' });
+    } else if (month === 11 && day === 25) {
+        templates.push({ name: 'Krismas Chawhma Inkhawm', time: '10:30 AM', dayOfWeek, holidayType: 'christmas' });
+        templates.push({ name: 'Krismas Chawhnu Inkhawm', time: '01:30 PM', dayOfWeek, holidayType: 'christmas' });
+        templates.push({ name: 'Krismas Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'christmas' });
+    } else if (month === 11 && day === 26) {
+        templates.push({ name: 'Krismas Chawhma Inkhawm', time: '10:30 AM', dayOfWeek, holidayType: 'christmas' });
+        templates.push({ name: 'Krismas Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'christmas' });
+    } else if (month === 11 && day === 31) {
+        if (dayOfWeek === 0) {
+            templates.push({ name: 'Sunday School', time: '10:30 AM', dayOfWeek: 0 });
+            templates.push({ name: 'Chawhnu Inkhawm', time: '01:30 PM', dayOfWeek: 0 });
+        }
+        templates.push({ name: 'Kumhlui Thlah Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'newYear' });
+    } else if (month === 0 && day === 1) {
+        templates.push({ name: 'Kumthar Chawhma Inkhawm', time: '10:30 AM', dayOfWeek, holidayType: 'newYear' });
+        templates.push({ name: 'Kumthar Chawhnu Inkhawm', time: '01:30 PM', dayOfWeek, holidayType: 'newYear' });
+        templates.push({ name: 'Kumthar Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'newYear' });
+    } else if (month === 0 && day === 2) {
+        templates.push({ name: 'Kumthar Chawhma Inkhawm', time: '10:30 AM', dayOfWeek, holidayType: 'newYear' });
+        templates.push({ name: 'Kumthar Zan Inkhawm', time: eveningTime, dayOfWeek, holidayType: 'newYear' });
+    }
+
+    return templates;
+};
+
 // Generates the standard template for September Beihrual for a specific day
-export const getSeptemberDayTemplates = (date: Date, language: 'en' | 'mizo' = 'mizo') => {
+export const getSeptemberDayTemplates = (date: Date, _language: 'en' | 'mizo' = 'mizo') => {
     const dayOfWeek = date.getDay();
     const templates: { name: string; time: string; dayOfWeek: number; isBeihrual: boolean }[] = [];
 
@@ -133,6 +205,63 @@ export const getSeptemberDayTemplates = (date: Date, language: 'en' | 'mizo' = '
     return templates;
 };
 
+const mergeEventsWithReal = (
+    eventsMap: Map<string, Event[]>,
+    virtualEvents: Event[],
+    realEvents: Event[]
+): Event[] => {
+    virtualEvents.forEach(event => {
+        const list = eventsMap.get(event.date) || [];
+        list.push(event);
+        eventsMap.set(event.date, list);
+    });
+
+    realEvents.forEach(event => {
+        const key = event.date;
+        let list = eventsMap.get(key) || [];
+        const normReal = normalizeTitle(event.title);
+        const isSunday = parseLocalDate(event.date).getDay() === 0;
+        const inferredHoliday = event.holidayType ?? getHolidayType(event.date);
+
+        if (event.isCancelled) {
+            list = list.filter(item => normalizeTitle(item.title) !== normReal);
+        } else {
+            const existingIdx = list.findIndex(item => normalizeTitle(item.title) === normReal);
+            const resolvedHoliday = existingIdx !== -1
+                ? (event.holidayType ?? list[existingIdx].holidayType ?? inferredHoliday)
+                : inferredHoliday;
+            const resolvedBeihrual = resolvedHoliday
+                ? false
+                : (event.isBeihrual ?? (!isSunday && isSeptemberDate(event.date) && (event.time || '').includes('PM') && (timeToMinutes(event.time) >= 18 * 60 || event.title.toLowerCase().includes('beihrual'))));
+
+            if (existingIdx !== -1) {
+                list[existingIdx] = {
+                    ...list[existingIdx],
+                    ...event,
+                    holidayType: resolvedHoliday,
+                    isBeihrual: resolvedBeihrual
+                };
+            } else {
+                list.push({
+                    ...event,
+                    holidayType: resolvedHoliday,
+                    isBeihrual: resolvedBeihrual
+                });
+            }
+        }
+        eventsMap.set(key, list);
+    });
+
+    const finalEvents = Array.from(eventsMap.values()).flat();
+    finalEvents.sort((a, b) => {
+        const dateDiff = a.date.localeCompare(b.date);
+        if (dateDiff !== 0) return dateDiff;
+        return timeToMinutes(a.time) - timeToMinutes(b.time);
+    });
+
+    return finalEvents;
+};
+
 export const useWeeklyEvents = () => {
     const { language, t } = useLanguage();
     const [displayEvents, setDisplayEvents] = useState<Event[]>([]);
@@ -150,9 +279,29 @@ export const useWeeklyEvents = () => {
             if (!dateForDay) return;
 
             const dateStr = formatDateForInput(dateForDay);
+            const isFestive = isFestiveDate(dateForDay);
             const isSept = isSeptemberDate(dateForDay);
 
-            if (isSept) {
+            if (isFestive) {
+                // Christmas (Dec 24-26) & New Year (Dec 31-Jan 2): automatically appear every year
+                const festiveTemplates = getFestiveDayTemplates(dateForDay);
+                festiveTemplates.forEach((template, tIdx) => {
+                    virtualEvents.push({
+                        id: `virtual_festive_${dateStr}_${tIdx}`,
+                        title: template.name,
+                        date: dateStr,
+                        time: template.time,
+                        location: 'Biak In',
+                        description: '',
+                        type: 'Service',
+                        isRecurringTemplate: true,
+                        isBeihrual: false,
+                        holidayType: template.holidayType,
+                        dayOfWeek: dayIndex,
+                        program: {}
+                    });
+                });
+            } else if (isSept) {
                 // In September: Every night has Beihrual Inkhawm!
                 const septTemplates = getSeptemberDayTemplates(dateForDay, language);
                 septTemplates.forEach((template, tIdx) => {
@@ -171,14 +320,16 @@ export const useWeeklyEvents = () => {
                     });
                 });
             } else {
-                // Regular months: standard weekly program
+                // Regular months: standard weekly program (06:30 PM in Nov-Feb, 07:00 PM in Mar-Oct)
                 const dailyTemplates = basePrograms.filter((p: any) => p.dayOfWeek === dayIndex);
+                const winterAdjustedEvening = getEveningServiceTime(dateForDay);
                 dailyTemplates.forEach((template: any, tIdx: number) => {
+                    const resolvedTime = template.time === '07:00 PM' ? winterAdjustedEvening : template.time;
                     virtualEvents.push({
                         id: `virtual_${template.name}_${dateStr}_${tIdx}`,
                         title: template.name,
                         date: dateStr,
-                        time: template.time,
+                        time: resolvedTime,
                         location: 'Biak In',
                         description: '',
                         type: 'Service',
@@ -209,45 +360,7 @@ export const useWeeklyEvents = () => {
         const mergedEventsMap = new Map<string, Event[]>();
         weekDates.forEach(d => mergedEventsMap.set(formatDateForInput(d), []));
 
-        virtualEvents.forEach(event => {
-            const list = mergedEventsMap.get(event.date) || [];
-            list.push(event);
-            mergedEventsMap.set(event.date, list);
-        });
-        
-        realEvents.forEach(event => {
-            const key = event.date;
-            let list = mergedEventsMap.get(key) || [];
-            const normReal = normalizeTitle(event.title);
-
-            const isSunday = parseLocalDate(event.date).getDay() === 0;
-            if (event.isCancelled) {
-                list = list.filter(item => normalizeTitle(item.title) !== normReal);
-            } else {
-                const existingIdx = list.findIndex(item => normalizeTitle(item.title) === normReal);
-                if (existingIdx !== -1) {
-                    list[existingIdx] = {
-                        ...list[existingIdx],
-                        ...event,
-                        isBeihrual: event.isBeihrual ?? (!isSunday && isSeptemberDate(event.date) && event.time.includes('PM') && (timeToMinutes(event.time) >= 18 * 60 || event.title.toLowerCase().includes('beihrual')))
-                    };
-                } else {
-                    list.push({
-                        ...event,
-                        isBeihrual: event.isBeihrual ?? (!isSunday && isSeptemberDate(event.date) && event.time.includes('PM') && (timeToMinutes(event.time) >= 18 * 60 || event.title.toLowerCase().includes('beihrual')))
-                    });
-                }
-            }
-            mergedEventsMap.set(key, list);
-        });
-
-        const finalEvents = Array.from(mergedEventsMap.values()).flat();
-        finalEvents.sort((a, b) => {
-            const dateDiff = a.date.localeCompare(b.date);
-            if (dateDiff !== 0) return dateDiff;
-            return timeToMinutes(a.time) - timeToMinutes(b.time);
-        });
-
+        const finalEvents = mergeEventsWithReal(mergedEventsMap, virtualEvents, realEvents);
         setDisplayEvents(finalEvents);
         setLoading(false);
     }, [t.home.weeklyProgram, language]);
@@ -257,6 +370,82 @@ export const useWeeklyEvents = () => {
     }, [fetchEvents]);
 
     return { displayEvents, loading, fetchEvents };
+};
+
+// Hook for fetching annual Christmas (Dec 24-26 of yearParam) & New Year (Dec 31 of yearParam - Jan 2 of yearParam + 1)
+export const useFestiveEvents = (yearParam?: number) => {
+    const currentYear = yearParam || new Date().getFullYear();
+    const [events, setEvents] = useState<Event[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchFestiveEvents = useCallback(async () => {
+        setLoading(true);
+        const festiveDates: Date[] = [
+            new Date(currentYear, 11, 24),
+            new Date(currentYear, 11, 25),
+            new Date(currentYear, 11, 26),
+            new Date(currentYear, 11, 31),
+            new Date(currentYear + 1, 0, 1),
+            new Date(currentYear + 1, 0, 2),
+        ];
+
+        const virtualFestiveEvents: Event[] = [];
+        const eventsMap = new Map<string, Event[]>();
+
+        festiveDates.forEach(date => {
+            const dateStr = formatDateForInput(date);
+            eventsMap.set(dateStr, []);
+            const templates = getFestiveDayTemplates(date);
+            templates.forEach((tmpl, idx) => {
+                if (!tmpl.holidayType) return;
+                virtualFestiveEvents.push({
+                    id: `virtual_festive_${dateStr}_${idx}`,
+                    title: tmpl.name,
+                    date: dateStr,
+                    time: tmpl.time,
+                    location: 'Biak In',
+                    description: '',
+                    type: 'Service',
+                    isRecurringTemplate: true,
+                    isBeihrual: false,
+                    holidayType: tmpl.holidayType,
+                    dayOfWeek: tmpl.dayOfWeek,
+                    program: { hruaitu: '', tantu: '', thuhriltu: '', thupui: '' }
+                });
+            });
+        });
+
+        let realEvents: Event[] = [];
+        try {
+            if (db && db.collection) {
+                const [decSnap, janSnap] = await Promise.all([
+                    db.collection('events')
+                        .where('date', '>=', `${currentYear}-12-24`)
+                        .where('date', '<=', `${currentYear}-12-31`)
+                        .get(),
+                    db.collection('events')
+                        .where('date', '>=', `${currentYear + 1}-01-01`)
+                        .where('date', '<=', `${currentYear + 1}-01-02`)
+                        .get()
+                ]);
+                const decEvents = decSnap.empty ? [] : (decSnap.docs.map((d: any) => ({ id: d.id, ...d.data() })) as Event[]);
+                const janEvents = janSnap.empty ? [] : (janSnap.docs.map((d: any) => ({ id: d.id, ...d.data() })) as Event[]);
+                realEvents = [...decEvents, ...janEvents].filter(ev => eventsMap.has(ev.date));
+            }
+        } catch (e) {
+            console.error("Error fetching festive events:", e);
+        }
+
+        const mergedList = mergeEventsWithReal(eventsMap, virtualFestiveEvents, realEvents);
+        setEvents(mergedList);
+        setLoading(false);
+    }, [currentYear]);
+
+    useEffect(() => {
+        fetchFestiveEvents();
+    }, [fetchFestiveEvents]);
+
+    return { events, loading, fetchFestiveEvents };
 };
 
 // Hook for fetching all 30 days of September Beihrual
@@ -315,44 +504,7 @@ export const useSeptemberBeihrual = (yearParam?: number) => {
             eventsMap.set(dateStr, []);
         }
 
-        allSeptEvents.forEach(ev => {
-            const list = eventsMap.get(ev.date) || [];
-            list.push(ev);
-            eventsMap.set(ev.date, list);
-        });
-
-        realEvents.forEach(ev => {
-            const list = eventsMap.get(ev.date) || [];
-            const normTitle = normalizeTitle(ev.title);
-            const isSunday = parseLocalDate(ev.date).getDay() === 0;
-            if (ev.isCancelled) {
-                const filtered = list.filter(item => normalizeTitle(item.title) !== normTitle);
-                eventsMap.set(ev.date, filtered);
-            } else {
-                const idx = list.findIndex(item => normalizeTitle(item.title) === normTitle);
-                if (idx !== -1) {
-                    list[idx] = {
-                        ...list[idx],
-                        ...ev,
-                        isBeihrual: ev.isBeihrual ?? (!isSunday && ev.time.includes('PM') && (timeToMinutes(ev.time) >= 18 * 60 || ev.title.toLowerCase().includes('beihrual')))
-                    };
-                } else {
-                    list.push({
-                        ...ev,
-                        isBeihrual: ev.isBeihrual ?? (!isSunday && ev.time.includes('PM') && (timeToMinutes(ev.time) >= 18 * 60 || ev.title.toLowerCase().includes('beihrual')))
-                    });
-                }
-                eventsMap.set(ev.date, list);
-            }
-        });
-
-        const mergedList = Array.from(eventsMap.values()).flat();
-        mergedList.sort((a, b) => {
-            const d = a.date.localeCompare(b.date);
-            if (d !== 0) return d;
-            return timeToMinutes(a.time) - timeToMinutes(b.time);
-        });
-
+        const mergedList = mergeEventsWithReal(eventsMap, allSeptEvents, realEvents);
         setEvents(mergedList);
         setLoading(false);
     }, [currentYear, language]);

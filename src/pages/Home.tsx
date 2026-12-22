@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import StaffEditModal from '../components/StaffEditModal';
 import SundaySchoolReportWidget from '../components/SundaySchoolReportWidget';
 import { ShareButton } from '../components/ShareButton';
-import { useWeeklyEvents, parseLocalDate, normalizeTitle, getMizoDayName } from '../hooks/useWeeklyEvents';
+import { useWeeklyEvents, parseLocalDate, normalizeTitle, getMizoDayName, getHolidayType } from '../hooks/useWeeklyEvents';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
 import { getPublicShareUrl } from '../utils/shareUtils';
 import { applyDutyRolloverViewGuard, getLatestMonthlyCycle, getLatestSunday5pmCycle } from '../utils/weeklyDutyRollover';
@@ -370,22 +370,33 @@ const Home: React.FC = () => {
                         const isSunday = dateObj.getDay() === 0;
                         const normTitle = normalizeTitle(event.title);
                         const isSept = dateObj.getMonth() === 8;
-                        const isBeihrual = event.isBeihrual || (!isSunday && (normTitle.includes('beihrual') || (isSept && event.time.includes('PM'))));
+                        const holidayType = event.holidayType ?? getHolidayType(event.date);
+                        const isBeihrual = !holidayType && (event.isBeihrual || (!isSunday && (normTitle.includes('beihrual') || (isSept && event.time.includes('PM')))));
                         const isNilaiZan = normTitle.includes('nilai');
                         const isSundaySchool = normTitle.includes('sunday school');
                         const speakerLabel = isSundaySchool ? "Zirtirtu" : ((isBeihrual || isNilaiZan) ? t.events.thupuiHawngtu : t.events.thuhriltu);
                         const topicLabel = isSundaySchool ? "Zirlai" : t.events.thupui;
                         
                         return (
-                            <Link key={`${event.id}-${index}`} to="/events" className="group/card flex flex-col md:flex-row gap-4 bg-slate-50 rounded-xl border border-slate-100 hover:border-church-200 hover:shadow-sm transition overflow-hidden shrink-0">
-                                <div className="bg-church-50 p-6 flex flex-col items-center justify-center md:w-32 border-b md:border-b-0 md:border-r border-slate-100 shrink-0">
-                                    <span className="text-church-600 font-bold text-[10px] uppercase tracking-wider">{dateObj.toLocaleString('default', { month: 'short' })}</span>
-                                    <span className="text-slate-800 font-bold text-2xl my-1 leading-none">{dateObj.getDate()}</span>
-                                    <span className="text-slate-600 text-[10px] font-bold uppercase">{getMizoDayName(dateObj, true)}</span>
+                            <Link key={`${event.id}-${index}`} to="/events" className={`group/card flex flex-col md:flex-row gap-4 bg-slate-50 rounded-xl border hover:shadow-sm transition overflow-hidden shrink-0 ${holidayType === 'christmas' ? 'border-rose-200 hover:border-rose-300' : holidayType === 'newYear' ? 'border-amber-200 hover:border-amber-400' : 'border-slate-100 hover:border-church-200'}`}>
+                                <div className={`${holidayType === 'christmas' ? 'bg-rose-50 border-rose-200' : holidayType === 'newYear' ? 'bg-amber-50 border-amber-200' : 'bg-church-50 border-slate-100'} p-6 flex flex-col items-center justify-center md:w-32 border-b md:border-b-0 md:border-r shrink-0`}>
+                                    <span className={`${holidayType === 'christmas' ? 'text-rose-700' : holidayType === 'newYear' ? 'text-amber-800' : 'text-church-600'} font-bold text-[10px] uppercase tracking-wider`}>{dateObj.toLocaleString('default', { month: 'short' })}</span>
+                                    <span className="text-slate-900 font-bold text-2xl my-1 leading-none">{dateObj.getDate()}</span>
+                                    <span className="text-slate-700 text-[10px] font-bold uppercase">{getMizoDayName(dateObj, true)}</span>
                                 </div>
                                 <div className="p-4 flex-1">
-                                    <div className="flex items-center gap-2 mb-1">
+                                    <div className="flex flex-wrap items-center gap-2 mb-1">
                                         <h3 className="text-lg font-bold text-slate-900">{event.title}</h3>
+                                        {holidayType === 'christmas' && (
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                                {t.events.christmas}
+                                            </span>
+                                        )}
+                                        {holidayType === 'newYear' && (
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                                {t.events.newYear}
+                                            </span>
+                                        )}
                                         {isBeihrual && (
                                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                                 {t.events.beihrual}

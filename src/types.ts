@@ -34,6 +34,7 @@ export interface Event {
   isCancelled?: boolean;
   isRecurringTemplate?: boolean;
   isBeihrual?: boolean;
+  holidayType?: 'christmas' | 'newYear';
   dayOfWeek?: number;
   program?: {
     hruaitu?: string;

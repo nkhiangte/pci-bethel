@@ -215,11 +215,16 @@ const clearProgramList = (items?: ProgramField[]): ProgramField[] => {
   }));
 };
 
+const getDefaultEveningTime = (date: Date = new Date()): string => {
+  const m = date.getMonth();
+  return m === 10 || m === 11 || m === 0 || m === 1 ? '06:30 PM' : '07:00 PM';
+};
+
 const clearMidWeekSection = (section: any, fallbackTitle: string) => {
   if (!section || typeof section !== 'object') {
     return {
       title: fallbackTitle,
-      time: '07:00 PM',
+      time: getDefaultEveningTime(),
       hruaitu: '',
       tantu: '',
       thupui: '',
@@ -315,7 +320,7 @@ export const createBlankWeeklyDuty = (
     serviceTimes: duty.serviceTimes || {
       sundaySchool: '10:30 AM',
       morning: '01:30 PM',
-      evening: '07:00 PM',
+      evening: getDefaultEveningTime(),
     },
     serviceTitles: duty.serviceTitles || {
       sundaySchool: 'Sunday School',
@@ -365,7 +370,7 @@ export const createBlankMonthlyDuty = (
     serviceTimes: duty.serviceTimes || {
       sundaySchool: '10:30 AM',
       morning: '01:30 PM',
-      evening: '07:00 PM',
+      evening: getDefaultEveningTime(),
     },
     serviceTitles: duty.serviceTitles || {
       sundaySchool: 'Sunday School',
