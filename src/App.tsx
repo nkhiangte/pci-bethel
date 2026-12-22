@@ -5,6 +5,11 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Chatbot from './components/Chatbot';
 import AppUpdateChecker from './components/AppUpdateChecker';
+import {
+  isChristmasSeasonActive,
+  ChristmasSnowOverlay,
+  ChristmasLightsStrip,
+} from './components/ChristmasTheme';
 import Home from './pages/Home';
 import About from './pages/About';
 import Events from './pages/Events';
@@ -93,8 +98,11 @@ const AppContent: React.FC = () => {
     };
   }, [navigate, location]);
 
+  const isChristmasSeason = isChristmasSeasonActive();
+
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 font-sans text-slate-900">
+      {isChristmasSeason && <ChristmasSnowOverlay />}
       {/* Banner is the background of the navbar — fixed so it never moves on scroll */}
       <div
         className="sticky top-0 z-50"
@@ -106,6 +114,7 @@ const AppContent: React.FC = () => {
         }}
       >
         <Navbar />
+        {isChristmasSeason && <ChristmasLightsStrip />}
       </div>
       <AutoSync />
 

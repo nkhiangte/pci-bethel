@@ -98,6 +98,53 @@
         animation: scroll-vertical 40s linear infinite;
       }
 
+      /* Seasonal Christmas & New Year animations (Dec 1 – Jan 2) */
+      @keyframes christmas-snow-fall {
+        0% {
+          transform: translate3d(0, -10vh, 0) rotate(0deg);
+        }
+        50% {
+          transform: translate3d(var(--snow-drift, 20px), 50vh, 0) rotate(180deg);
+        }
+        100% {
+          transform: translate3d(0, 110vh, 0) rotate(360deg);
+        }
+      }
+
+      @keyframes christmas-bulb-twinkle {
+        0%, 100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.42;
+          transform: scale(0.88);
+        }
+      }
+
+      .christmas-flake {
+        animation-name: christmas-snow-fall;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+        will-change: transform;
+      }
+
+      .christmas-bulb {
+        animation-name: christmas-bulb-twinkle;
+        animation-timing-function: ease-in-out;
+        animation-iteration-count: infinite;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .christmas-snow-layer,
+        .christmas-bulb {
+          animation: none !important;
+        }
+        .christmas-snow-layer {
+          display: none !important;
+        }
+      }
+
       /* Real 3D thickness using shadow layers */
       .token-3d {
         box-shadow: 

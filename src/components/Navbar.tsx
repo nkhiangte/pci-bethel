@@ -6,6 +6,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { auth } from '../services/firebase';
 import { PathianRamModal } from './PathianRamModal';
+import { SantaHat, isChristmasSeasonActive } from './ChristmasTheme';
 
 const Navbar: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -103,6 +104,7 @@ const Navbar: React.FC = () => {
 
   // User provided specific logo URL
   const logoUrl = "https://i.ibb.co/mVw3Ftpw/PCI-logo.png";
+  const isChristmasSeason = isChristmasSeasonActive();
 
   return (
     <nav className="bg-church-900 text-white sticky top-0 z-50 shadow-lg">
@@ -110,15 +112,20 @@ const Navbar: React.FC = () => {
         <div className="flex items-center justify-between min-h-[5rem] py-2">
           <div className="flex items-center">
             <Link to="/" className="flex items-center space-x-3">
-              <img 
-                src={logoUrl} 
-                alt="PCI Logo" 
-                className="h-10 w-10 object-contain drop-shadow-sm bg-white rounded-full p-0.5 ring-2 ring-church-300/80" 
-                onError={(e) => {
-                  e.currentTarget.src = "https://via.placeholder.com/40";
-                  e.currentTarget.onerror = null;
-                }}
-              />
+              <div className="relative shrink-0">
+                <img 
+                  src={logoUrl} 
+                  alt="PCI Logo" 
+                  className="h-10 w-10 object-contain drop-shadow-sm bg-white rounded-full p-0.5 ring-2 ring-church-300/80" 
+                  onError={(e) => {
+                    e.currentTarget.src = "https://via.placeholder.com/40";
+                    e.currentTarget.onerror = null;
+                  }}
+                />
+                {isChristmasSeason && (
+                  <SantaHat className="absolute -top-4 -left-2.5 w-9 h-7 -rotate-12 drop-shadow-md pointer-events-none select-none" />
+                )}
+              </div>
               <span className="font-bold text-xl leading-tight tracking-tight text-white">Champhai Bethel Kohhran</span>
             </Link>
           </div>

@@ -7,6 +7,7 @@ import { CHURCH_NAME } from '../constants';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { auth, db } from '../services/firebase';
+import { isChristmasSeasonActive } from './ChristmasTheme';
 
 const INITIAL_CONTACT_DATA = {
   addressLine1: "Bethel Veng, Champhai",
@@ -46,10 +47,21 @@ const Footer: React.FC = () => {
     }
   };
 
+  const isChristmasSeason = isChristmasSeasonActive();
+
   return (
     <footer className="bg-church-900 text-slate-300 pt-0 pb-6">
-      <div className="h-[2px] w-full gold-lustre-bar mb-12" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="h-[2px] w-full gold-lustre-bar" />
+      {isChristmasSeason && (
+        <div className="bg-gradient-to-r from-rose-950 via-rose-900 to-emerald-950 border-b border-amber-400/30 py-2.5 px-4 text-center">
+          <p className="text-xs sm:text-sm font-serif font-bold tracking-wide text-amber-100">
+            <span className="mr-2" aria-hidden="true">🎄</span>
+            Merry Christmas &amp; Happy New Year — Krismas leh Kumthar Chibai!
+            <span className="ml-2" aria-hidden="true">✨</span>
+          </p>
+        </div>
+      )}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
           {/* Column 1: Info */}
           <div>
