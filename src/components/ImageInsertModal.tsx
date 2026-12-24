@@ -3,7 +3,7 @@ import {
   X, Image as ImageIcon, Upload, Link as LinkIcon, 
   Check, Loader, Sparkles, AlignCenter, AlignLeft, AlignRight, Maximize2 
 } from 'lucide-react';
-import { uploadImageToHosting } from '../utils/imageUtils';
+import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 
 interface ImageInsertModalProps {
   isOpen: boolean;
@@ -22,6 +22,7 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
   const [altText, setAltText] = useState('');
   const [alignment, setAlignment] = useState<'center' | 'full' | 'left' | 'right'>('center');
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -31,17 +32,21 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setUploadError('');
     // Create local preview immediately
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
 
     setIsUploading(true);
     try {
-      const uploadedUrl = await uploadImageToHosting(file);
+      const uploadedUrl = await uploadImageToFirebaseStorage(file, 'about_images');
       setImageUrl(uploadedUrl);
       setPreviewUrl(uploadedUrl);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Upload failed:', err);
+      setImageUrl('');
+      setPreviewUrl('');
+      setUploadError(err?.message || 'Failed to upload image to Firebase Storage.');
     } finally {
       setIsUploading(false);
     }
@@ -171,6 +176,11 @@ export const ImageInsertModal: React.FC<ImageInsertModalProps> = ({
                   </>
                 )}
               </div>
+              {uploadError && (
+                <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                  {uploadError}
+                </p>
+              )}
               <p className="text-[11px] text-slate-400 italic text-center">
                 💡 Tip: You can also copy any screenshot (Ctrl+C) and press <strong>Ctrl+V</strong> right inside the editor!
               </p>

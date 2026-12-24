@@ -1,7 +1,5 @@
 import { storage } from '../services/firebase';
 
-export const IMGBB_API_KEY = '7939507abc655d09649cc02e47dc9d49';
-
 /**
  * Convert data URL / base64 string to a Blob
  */
@@ -88,58 +86,25 @@ export async function uploadImageToFirebaseStorage(
 }
 
 /**
- * Upload image to Firebase Storage first, with optional ImgBB and compressed data URL fallbacks
+ * Upload image exclusively to Firebase Storage bucket, with optional compressed data URL fallback for rich-text embeds
  */
 export async function uploadImageToHosting(
   fileOrBlob: File | Blob,
   options?: { folder?: string; allowBase64Fallback?: boolean }
 ): Promise<string> {
   const folder = options?.folder || 'about_images';
-  const allowBase64Fallback = options?.allowBase64Fallback ?? true;
+  const allowBase64Fallback = options?.allowBase64Fallback ?? false;
 
-  // 1. Try Firebase Storage first
-  let firebaseError: unknown = null;
-  if (storage && typeof storage.ref === 'function') {
-    try {
-      return await uploadImageToFirebaseStorage(fileOrBlob, folder);
-    } catch (firebaseErr) {
-      firebaseError = firebaseErr;
-      console.warn('Firebase Storage upload failed, trying ImgBB fallback:', firebaseErr);
-    }
-  } else {
-    firebaseError = new Error('Firebase Storage is not initialized.');
-  }
-
-  // 2. Fallback to ImgBB
-  let imgbbError: unknown = null;
   try {
-    const formData = new FormData();
-    formData.append('image', fileOrBlob);
-
-    const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    const result = await response.json();
-    if (result.success && result.data && result.data.url) {
-      return result.data.url;
+    return await uploadImageToFirebaseStorage(fileOrBlob, folder);
+  } catch (firebaseErr) {
+    console.error('Firebase Storage upload failed:', firebaseErr);
+    if (allowBase64Fallback) {
+      return await compressImageToDataUrl(fileOrBlob, 600, 0.6);
     }
-    imgbbError = new Error(result.error?.message || 'ImgBB upload failed');
-  } catch (imgbbErr) {
-    imgbbError = imgbbErr;
-    console.error('ImgBB upload error:', imgbbErr);
+    const fbMsg = firebaseErr instanceof Error ? firebaseErr.message : String(firebaseErr || 'Unknown error');
+    throw new Error(`Firebase Storage upload failed: ${fbMsg}`);
   }
-
-  // 3. Last resort fallback: return compressed small data URL when allowed
-  if (allowBase64Fallback) {
-    console.warn('Both Firebase Storage and ImgBB failed, using compressed fallback');
-    return await compressImageToDataUrl(fileOrBlob, 600, 0.6);
-  }
-
-  const fbMsg = firebaseError instanceof Error ? firebaseError.message : String(firebaseError || 'Unknown error');
-  const bbMsg = imgbbError instanceof Error ? imgbbError.message : String(imgbbError || 'Unavailable');
-  throw new Error(`Image upload failed. Firebase Storage: ${fbMsg}. Fallback: ${bbMsg}`);
 }
 
 /**
@@ -171,7 +136,7 @@ export async function ensureAllImagesHosted(html: string): Promise<string> {
   const uploadPromises = matches.map(async (dataUrl) => {
     try {
       const blob = dataUrlToBlob(dataUrl);
-      const hostedUrl = await uploadImageToHosting(blob);
+      const hostedUrl = await uploadImageToFirebaseStorage(blob, 'about_images');
       return { dataUrl, hostedUrl };
     } catch (err) {
       console.error('Failed to convert base64 image to hosted URL:', err);
@@ -258,7 +223,7 @@ export function attachImagePasteAndDrop(
 
       onStatusChange?.({ uploading: true, message: 'Uploading pasted image to cloud storage...' });
       try {
-        const url = await uploadImageToHosting(file);
+        const url = await uploadImageToFirebaseStorage(file, 'about_images');
         insertImageAtQuillCursor(quill, url, 'Pasted church image');
         onStatusChange?.({ uploading: false, message: 'Image inserted successfully!' });
       } catch (err) {
@@ -302,7 +267,7 @@ export function attachImagePasteAndDrop(
 
       onStatusChange?.({ uploading: true, message: 'Uploading dropped image to cloud storage...' });
       try {
-        const url = await uploadImageToHosting(imageFile);
+        const url = await uploadImageToFirebaseStorage(imageFile, 'about_images');
         insertImageAtQuillCursor(quill, url, 'Uploaded church image');
         onStatusChange?.({ uploading: false, message: 'Image dropped successfully!' });
       } catch (err) {
