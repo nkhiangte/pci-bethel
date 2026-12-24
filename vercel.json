@@ -6,6 +6,17 @@
     },
     {
       "source": "/((?!api/|assets/|.*\\..*).+)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Meta-External|meta-externalagent|TelegramBot|Twitterbot|Slackbot|Discordbot|LinkedInBot|Pinterest|Applebot|okhttp|CFNetwork|Googlebot).*"
+        }
+      ],
+      "destination": "/api/share?bot=1&path=/$1"
+    },
+    {
+      "source": "/((?!api/|assets/|.*\\..*).+)",
       "destination": "/api/share?path=/$1"
     },
     {

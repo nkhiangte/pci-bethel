@@ -5,6 +5,7 @@ import fs from "fs";
 import twilio, { Twilio } from "twilio";
 import { GoogleGenAI, Type } from "@google/genai";
 import shareHandler, { resolveShareMeta, injectMetaIntoHtml, type ShareMetaResult } from "./api/share";
+import ogImageHandler from "./api/og-image";
 
 const DEFAULT_CHURCH_LOGO = "https://www.cpibethel.com/pci-logo.jpg";
 const PRODUCTION_WEB_DOMAIN = "https://www.cpibethel.com";
@@ -189,9 +190,18 @@ async function startServer() {
     }
   });
 
-  // Share preview endpoint (compatible with Vercel serverless function)
+  // Share preview & optimized WhatsApp OG image endpoints (compatible with Vercel serverless functions)
   app.get("/api/share", async (req, res) => {
     return shareHandler(req, res);
+  });
+  app.head("/api/share", async (req, res) => {
+    return shareHandler(req, res);
+  });
+  app.get("/api/og-image", async (req, res) => {
+    return ogImageHandler(req, res);
+  });
+  app.head("/api/og-image", async (req, res) => {
+    return ogImageHandler(req, res);
   });
 
   // Serve dynamic page-specific OpenGraph tags to link-preview crawlers on all page routes

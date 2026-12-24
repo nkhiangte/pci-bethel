@@ -206,12 +206,17 @@ async function fetchFirestoreDocument(collectionPath: string, id: string): Promi
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents/${collectionPath}/${encodeURIComponent(id)}?key=${FIREBASE_API_KEY}`;
-      const response = await fetchWithTimeout(url);
+      const response = await fetchWithTimeout(url, {}, 2500);
       if (response.ok) {
         const json = await response.json();
         if (json && json.fields) {
           return { id: docIdFromName(json.name) || id, ...parseFirestoreFields(json.fields) };
         }
+        return null;
+      }
+      if (response.status === 404 && dbId === "(default)") {
+        // Document might only exist in secondary DB or not exist at all; check fallback only if needed
+        continue;
       }
     } catch (err) {
       console.error(`Error querying firestore document ${collectionPath}/${id} (${dbId}):`, err);
@@ -224,13 +229,13 @@ async function listFirestoreCollection(collectionPath: string, pageSize = 50): P
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents/${collectionPath}?pageSize=${pageSize}&key=${FIREBASE_API_KEY}`;
-      const response = await fetchWithTimeout(url);
+      const response = await fetchWithTimeout(url, {}, 2500);
       if (response.ok) {
         const json = await response.json();
         const docs = (json.documents || [])
           .filter((d: any) => d && d.fields)
           .map((d: any) => ({ id: docIdFromName(d.name), ...parseFirestoreFields(d.fields) }));
-        if (docs.length > 0) return docs;
+        if (docs.length > 0 || dbId === "(default)") return docs;
       }
     } catch (err) {
       console.error(`Error listing collection ${collectionPath} (${dbId}):`, err);
@@ -283,11 +288,15 @@ async function queryFirestoreWhere(
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents:runQuery?key=${FIREBASE_API_KEY}`;
-      const response = await fetchWithTimeout(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      });
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        },
+        2500
+      );
       if (response.ok) {
         const rows = await response.json();
         if (Array.isArray(rows)) {
@@ -297,7 +306,7 @@ async function queryFirestoreWhere(
               id: docIdFromName(r.document.name),
               ...parseFirestoreFields(r.document.fields),
             }));
-          if (docs.length > 0) return docs;
+          if (docs.length > 0 || dbId === "(default)") return docs;
         }
       }
     } catch (err) {
@@ -337,8 +346,10 @@ const GALLERY_CATEGORY_MAP: Record<string, string> = {
 };
 
 async function resolveGalleryFolderItemsRecursive(folderId: string, depth = 0): Promise<{ items: any[]; subfolders: any[] }> {
-  const directItems = await queryFirestoreWhere("gallery", [{ field: "folderId", value: folderId }], 60);
-  const subfolders = await queryFirestoreWhere("gallery_folders", [{ field: "parentId", value: folderId }], 30);
+  const [directItems, subfolders] = await Promise.all([
+    queryFirestoreWhere("gallery", [{ field: "folderId", value: folderId }], 60),
+    queryFirestoreWhere("gallery_folders", [{ field: "parentId", value: folderId }], 30),
+  ]);
   if (directItems.length > 0 || depth >= 2 || subfolders.length === 0) {
     return { items: directItems, subfolders };
   }
@@ -783,7 +794,19 @@ async function resolveMinistryMeta(
   };
 }
 
-export async function resolveShareMeta(rawPathAndQuery: string): Promise<ShareMetaResult> {
+function toWhatsAppSafeImageUrl(rawImageUrl?: string | null): string {
+  const normalized = sanitizeImageUrl(rawImageUrl) || DEFAULT_CHURCH_LOGO;
+  if (
+    normalized === DEFAULT_CHURCH_LOGO ||
+    normalized.startsWith(`${PRODUCTION_WEB_DOMAIN}/api/og-image`)
+  ) {
+    return normalized;
+  }
+  const encoded = Buffer.from(normalized, "utf8").toString("base64url");
+  return `${PRODUCTION_WEB_DOMAIN}/api/og-image?u=${encoded}`;
+}
+
+async function resolveShareMetaInternal(rawPathAndQuery: string): Promise<ShareMetaResult> {
   const parsed = new URL(rawPathAndQuery.startsWith("http") ? rawPathAndQuery : `${PRODUCTION_WEB_DOMAIN}${rawPathAndQuery.startsWith("/") ? "" : "/"}${rawPathAndQuery}`);
   const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
   const segments = pathname.split("/").filter(Boolean);
@@ -792,6 +815,7 @@ export async function resolveShareMeta(rawPathAndQuery: string): Promise<ShareMe
   // Strip internal rewrite params when forming canonical target URL
   const cleanSearch = new URLSearchParams(searchParams.toString());
   cleanSearch.delete("path");
+  cleanSearch.delete("bot");
   cleanSearch.delete("articleId");
   const cleanQs = cleanSearch.toString();
   const targetUrl = `${PRODUCTION_WEB_DOMAIN}${pathname}${cleanQs ? `?${cleanQs}` : ""}`;
@@ -1064,6 +1088,14 @@ export async function resolveShareMeta(rawPathAndQuery: string): Promise<ShareMe
   };
 }
 
+export async function resolveShareMeta(rawPathAndQuery: string): Promise<ShareMetaResult> {
+  const meta = await resolveShareMetaInternal(rawPathAndQuery);
+  return {
+    ...meta,
+    imageUrl: toWhatsAppSafeImageUrl(meta.imageUrl),
+  };
+}
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -1161,14 +1193,20 @@ function renderLightweightShareHtml(meta: ShareMetaResult, includeRedirect: bool
   const safeDesc = escapeHtml(meta.description);
   const safeImage = escapeHtml(meta.imageUrl);
   const safeUrl = escapeHtml(meta.url);
-  const mimeType = detectImageMimeType(meta.imageUrl);
+  const mimeType = meta.imageUrl.includes("/api/og-image")
+    ? "image/jpeg"
+    : detectImageMimeType(meta.imageUrl);
+  const isDefaultLogo = meta.imageUrl === DEFAULT_CHURCH_LOGO;
+  const dimensionTags = isDefaultLogo
+    ? `  <meta property="og:image:width" content="600" />\n  <meta property="og:image:height" content="600" />\n`
+    : "";
   const safeJsUrl = JSON.stringify(meta.url).replace(/</g, "\\u003c");
   const redirectScript = includeRedirect
     ? `  <script>\n    if (typeof window !== 'undefined' && window.location) {\n      window.location.replace(${safeJsUrl});\n    }\n  </script>\n`
     : "";
 
   return `<!DOCTYPE html>
-<html lang="en" prefix="og: http://ogp.me/ns#">
+<html lang="en" prefix="og: https://ogp.me/ns#">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -1182,7 +1220,7 @@ function renderLightweightShareHtml(meta: ShareMetaResult, includeRedirect: bool
   <meta property="og:image" content="${safeImage}" />
   <meta property="og:image:secure_url" content="${safeImage}" />
   <meta property="og:image:type" content="${mimeType}" />
-  <meta property="og:image:alt" content="${safeTitle}" />
+${dimensionTags}  <meta property="og:image:alt" content="${safeTitle}" />
   <meta itemprop="name" content="${safeTitle}" />
   <meta itemprop="description" content="${safeDesc}" />
   <meta itemprop="image" content="${safeImage}" />
@@ -1207,6 +1245,7 @@ ${redirectScript}</head>
 export default async function handler(req: any, res: any) {
   try {
     const qPath = (req.query?.path as string) || "";
+    const qBot = (req.query?.bot as string) === "1";
     const qType = (req.query?.type as string) || "";
     const qId = (req.query?.id as string) || (req.query?.articleId as string) || "";
 
@@ -1220,6 +1259,7 @@ export default async function handler(req: any, res: any) {
         isPageRewrite = true;
         const cleanParams = new URLSearchParams(u.searchParams.toString());
         cleanParams.delete("path");
+        cleanParams.delete("bot");
         const qs = cleanParams.toString();
         const normPath = paramPath.startsWith("/") ? paramPath : `/${paramPath}`;
         resolvedInput = `${normPath}${qs ? `?${qs}` : ""}`;
@@ -1238,24 +1278,30 @@ export default async function handler(req: any, res: any) {
       resolvedInput = `/${col}${qId ? `/${qId}` : ""}`;
     }
 
-    const meta = await resolveShareMeta(resolvedInput);
-
     let html: string;
-    if (isPageRewrite) {
-      const template = await getIndexHtmlTemplate(req);
+    if (isPageRewrite && !qBot) {
+      const [meta, template] = await Promise.all([
+        resolveShareMeta(resolvedInput),
+        getIndexHtmlTemplate(req),
+      ]);
       html = template ? injectMetaIntoHtml(template, meta) : renderLightweightShareHtml(meta, false);
     } else {
-      html = renderLightweightShareHtml(meta, true);
+      const meta = await resolveShareMeta(resolvedInput);
+      html = renderLightweightShareHtml(meta, !isPageRewrite);
     }
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=86400");
-    return res.send(html);
+    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400");
+    if (req.method === "HEAD") {
+      return res.status(200).end();
+    }
+    return res.status(200).send(html);
   } catch (error: any) {
     console.error("Error generating share preview:", error);
     const fallbackTemplate = await getIndexHtmlTemplate(req).catch(() => null);
     if (fallbackTemplate) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
+      if (req.method === "HEAD") return res.status(200).end();
       return res.status(200).send(fallbackTemplate);
     }
     return res.status(500).send("Error generating preview");
