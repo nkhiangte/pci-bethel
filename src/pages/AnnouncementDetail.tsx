@@ -70,10 +70,13 @@ const AnnouncementDetail: React.FC = () => {
   useEffect(() => {
     if (announcement) {
       const displayImgs = announcement.imageUrls || (announcement.imageUrl ? [announcement.imageUrl] : []);
+      const displayVideos = announcement.videoUrls || (announcement.videoUrl ? [announcement.videoUrl] : []);
       const { url: thumb } = extractFirstImage({
         imageUrl: displayImgs[0],
         imageUrls: displayImgs,
         content: announcement.content,
+        videoUrl: announcement.videoUrl,
+        videoUrls: displayVideos,
       });
       const excerpt = extractAtLeastTwoSentences(announcement.content);
       const canonicalShareUrl = getPublicShareUrl(`/announcements/${announcement.id}`);

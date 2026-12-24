@@ -158,6 +158,14 @@ export function extractAtLeastTwoSentences(contentOrText?: string, minSentences 
   return (lastSpace > 50 ? slice.slice(0, lastSpace) : slice) + '...';
 }
 
+export function getYouTubeThumbFromUrl(url?: string): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const match = url.match(/^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/);
+  return match && match[2] && match[2].length === 11
+    ? `https://img.youtube.com/vi/${match[2]}/hqdefault.jpg`
+    : null;
+}
+
 /**
  * Extracts the first image embedded in an article's HTML content,
  * explicit image URLs, or falls back to the official church logo.
@@ -169,12 +177,21 @@ export function extractFirstImage(data: {
   text?: string;
   imageUrls?: string[];
   images?: string[];
+  videoUrl?: string;
+  videoUrls?: string[];
 }): { url: string; isLogo: boolean } {
   const sanitizeUrl = (rawUrl?: string): string | null => {
     if (!rawUrl || typeof rawUrl !== 'string') return null;
     const trimmed = rawUrl.trim();
     if (!trimmed) return null;
-    if (trimmed.startsWith('data:')) return null; // Reject base64 data URIs
+    if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return null;
+    if (trimmed.includes('ui-avatars.com')) return null;
+    if (trimmed.includes('drive.google.com') || trimmed.includes('docs.google.com')) {
+      const driveMatch = trimmed.match(/\/(?:d|open\?id)=([a-zA-Z0-9_-]+)/);
+      if (driveMatch && driveMatch[1]) {
+        return `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
+      }
+    }
     if (trimmed.startsWith('/')) {
       return `${PRODUCTION_WEB_DOMAIN}${trimmed}`;
     }
@@ -219,6 +236,15 @@ export function extractFirstImage(data: {
       const sanitized = sanitizeUrl(matchMd[1]);
       if (sanitized) return { url: sanitized, isLogo: false };
     }
+  }
+
+  const videoCandidates = [
+    data.videoUrl,
+    ...(Array.isArray(data.videoUrls) ? data.videoUrls : []),
+  ];
+  for (const v of videoCandidates) {
+    const thumb = getYouTubeThumbFromUrl(v);
+    if (thumb) return { url: thumb, isLogo: false };
   }
 
   return { url: DEFAULT_CHURCH_LOGO, isLogo: true };
@@ -281,16 +307,12 @@ export function updateShareMetaTags(meta: {
 }) {
   if (typeof document === 'undefined') return;
 
-  const setMetaTag = (property: string, content: string, isName = false) => {
-    const selector = isName ? `meta[name="${property}"]` : `meta[property="${property}"]`;
+  const setMetaTag = (attrName: 'name' | 'property' | 'itemprop', key: string, content: string) => {
+    const selector = `meta[${attrName}="${key}"]`;
     let element = document.querySelector(selector);
     if (!element) {
       element = document.createElement('meta');
-      if (isName) {
-        element.setAttribute('name', property);
-      } else {
-        element.setAttribute('property', property);
-      }
+      element.setAttribute(attrName, key);
       document.head.appendChild(element);
     }
     element.setAttribute('content', content);
@@ -307,27 +329,35 @@ export function updateShareMetaTags(meta: {
   };
 
   if (meta.title) {
-    setMetaTag('og:title', meta.title);
-    setMetaTag('twitter:title', meta.title, true);
-    setMetaTag('name', meta.title, false);
+    document.title = meta.title;
+    setMetaTag('property', 'og:title', meta.title);
+    setMetaTag('name', 'twitter:title', meta.title);
+    setMetaTag('itemprop', 'name', meta.title);
   }
   if (meta.description) {
-    setMetaTag('og:description', meta.description);
-    setMetaTag('twitter:description', meta.description, true);
-    setMetaTag('description', meta.description, true);
+    setMetaTag('property', 'og:description', meta.description);
+    setMetaTag('name', 'twitter:description', meta.description);
+    setMetaTag('name', 'description', meta.description);
+    setMetaTag('itemprop', 'description', meta.description);
   }
   if (meta.imageUrl) {
-    const lower = meta.imageUrl.toLowerCase();
-    const mimeType = lower.includes('.png') ? 'image/png' : (lower.includes('.webp') ? 'image/webp' : 'image/jpeg');
-    setMetaTag('og:image', meta.imageUrl);
-    setMetaTag('og:image:secure_url', meta.imageUrl);
-    setMetaTag('og:image:type', mimeType);
-    setMetaTag('twitter:image', meta.imageUrl, true);
-    setMetaTag('twitter:card', 'summary_large_image', true);
+    let cleanPath = meta.imageUrl.toLowerCase();
+    try {
+      cleanPath = decodeURIComponent(meta.imageUrl.split('?')[0]).toLowerCase();
+    } catch {
+      // ignore
+    }
+    const mimeType = cleanPath.endsWith('.png') ? 'image/png' : (cleanPath.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+    setMetaTag('property', 'og:image', meta.imageUrl);
+    setMetaTag('property', 'og:image:secure_url', meta.imageUrl);
+    setMetaTag('property', 'og:image:type', mimeType);
+    setMetaTag('name', 'twitter:image', meta.imageUrl);
+    setMetaTag('name', 'twitter:card', 'summary_large_image');
+    setMetaTag('itemprop', 'image', meta.imageUrl);
     setLinkTag('image_src', meta.imageUrl);
   }
   if (meta.url) {
-    setMetaTag('og:url', meta.url);
+    setMetaTag('property', 'og:url', meta.url);
     setLinkTag('canonical', meta.url);
   }
 }

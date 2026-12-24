@@ -11,7 +11,7 @@ import SundaySchoolReportWidget from '../components/SundaySchoolReportWidget';
 import { ShareButton } from '../components/ShareButton';
 import { useWeeklyEvents, parseLocalDate, normalizeTitle, getMizoDayName, getHolidayType } from '../hooks/useWeeklyEvents';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
-import { getPublicShareUrl } from '../utils/shareUtils';
+import { getPublicShareUrl, updateShareMetaTags, DEFAULT_CHURCH_LOGO } from '../utils/shareUtils';
 import { applyDutyRolloverViewGuard, getLatestMonthlyCycle, getLatestSunday5pmCycle } from '../utils/weeklyDutyRollover';
 
 const Home: React.FC = () => {
@@ -83,6 +83,15 @@ const Home: React.FC = () => {
   useEffect(() => {
     fetchData();
   }, [fetchData, language]);
+
+  useEffect(() => {
+    updateShareMetaTags({
+      title: 'Champhai Bethel Kohhran',
+      description: 'Champhai Bethel Presbyterian Kohhran official website ; inkhawm hunbi, rawngbawlna, record vawnthatna leh kohhran hmalakna hrang hrangte tarlanna.',
+      imageUrl: DEFAULT_CHURCH_LOGO,
+      url: getPublicShareUrl('/'),
+    });
+  }, []);
 
   useEffect(() => {
     const MAX_TIMEOUT_MS = 12 * 60 * 60 * 1000;

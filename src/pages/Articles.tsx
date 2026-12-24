@@ -157,6 +157,7 @@ const Articles: React.FC = () => {
       const { url: thumb } = extractFirstImage({
         imageUrl: selectedArticle.imageUrl,
         content: selectedArticle.content,
+        videoUrl: selectedArticle.videoUrl,
       });
       const excerpt = extractAtLeastTwoSentences(selectedArticle.content);
       updateShareMetaTags({
@@ -166,14 +167,21 @@ const Articles: React.FC = () => {
         url: getPublicShareUrl(`/articles/${selectedArticle.id}`),
       });
     } else {
+      const latestWithImg = articles.find((a) => !extractFirstImage({ imageUrl: a.imageUrl, content: a.content, videoUrl: a.videoUrl }).isLogo);
+      const { url: listThumb } = latestWithImg
+        ? extractFirstImage({ imageUrl: latestWithImg.imageUrl, content: latestWithImg.content, videoUrl: latestWithImg.videoUrl })
+        : { url: DEFAULT_CHURCH_LOGO };
+      const titles = articles.slice(0, 3).map((a) => a.title).filter(Boolean);
       updateShareMetaTags({
-        title: 'Champhai Bethel Kohhran',
-        description: 'Champhai Bethel Presbyterian Kohhran official website ; inkhawm hunbi, rawngbawlna, record vawnthatna leh kohhran hmalakna hrang hrangte tarlanna.',
-        imageUrl: DEFAULT_CHURCH_LOGO,
+        title: 'Articles & Sermons - Champhai Bethel Kohhran',
+        description: titles.length
+          ? `Articles & Sermons: ${titles.join(' · ')}.`
+          : 'Champhai Bethel Kohhran thusawi leh thuziak dahkhawmna.',
+        imageUrl: listThumb,
         url: getPublicShareUrl('/articles'),
       });
     }
-  }, [selectedArticle]);
+  }, [selectedArticle, articles]);
 
   const openReader = (article: Article) => {
     setSelectedArticle(article);

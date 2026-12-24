@@ -14,6 +14,7 @@ import {
 import { db, storage, handleFirestoreError, OperationType } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, extractFirstImage } from '../utils/shareUtils';
 import { 
   Users, 
   Calendar, 
@@ -1352,6 +1353,27 @@ const CommitteeDetail: React.FC = () => {
   }, [id, navigate]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  useEffect(() => {
+    if (!committee) return;
+    const directImgs = (committee as any).images as CommitteeImage[] | undefined;
+    const linkedFolder = galleryFolders.find(f => f.name.toLowerCase() === committee.name.toLowerCase());
+    const linkedImgs = linkedFolder ? galleryItems.filter(item => item.folderId === linkedFolder.id) : [];
+    const { url: thumb } = extractFirstImage({
+      imageUrl: directImgs?.[0]?.url || linkedImgs?.[0]?.imageUrl || (committee as any).logoUrl,
+      videoUrl: linkedImgs?.[0]?.videoUrl,
+    });
+    const descParts = [
+      committee.description,
+      committee.members?.length ? `Members: ${committee.members.length}` : '',
+    ].filter(Boolean);
+    updateShareMetaTags({
+      title: `${committee.name} - Champhai Bethel Kohhran`,
+      description: descParts.join(' · ') || `${committee.name} - Champhai Bethel Kohhran`,
+      imageUrl: thumb,
+      url: getPublicShareUrl(`/committees/${committee.id}`),
+    });
+  }, [committee, galleryFolders, galleryItems]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
 

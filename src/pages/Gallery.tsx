@@ -4,6 +4,7 @@ import { GalleryItem, GalleryFolder } from '../types';
 import { db, auth, storage, handleFirestoreError, OperationType } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, getYouTubeThumbFromUrl } from '../utils/shareUtils';
 import { 
   Plus, 
   Trash2, 
@@ -361,6 +362,47 @@ const Gallery: React.FC = () => {
 
     fetchCategoryThumbnails();
   }, [currentCategoryPath, t.gallery.categories]);
+
+  useEffect(() => {
+    const shareUrl = getPublicShareUrl(location.pathname);
+    if (currentFolderId && currentFolder) {
+      const firstMedia = items.find((i) => i.imageUrl || getYouTubeThumbFromUrl(i.videoUrl));
+      const thumb = firstMedia?.imageUrl || getYouTubeThumbFromUrl(firstMedia?.videoUrl) || DEFAULT_CHURCH_LOGO;
+      const itemTitles = items.map((i) => i.title).filter(Boolean).slice(0, 5);
+      const descParts = [
+        currentFolder.description,
+        currentFolder.date ? `Date: ${currentFolder.date}` : '',
+        currentFolder.category,
+        items.length > 0 ? `${items.length} media items${itemTitles.length ? `: ${itemTitles.join(', ')}` : ''}` : ''
+      ].filter(Boolean);
+      updateShareMetaTags({
+        title: `${currentFolder.name} - Champhai Bethel Kohhran`,
+        description: descParts.join(' · ') || `${currentFolder.name} Gallery - Champhai Bethel Kohhran`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    } else if (currentCategory) {
+      const firstMedia = allItems.find((i) => i.imageUrl || getYouTubeThumbFromUrl(i.videoUrl));
+      const thumb = firstMedia?.imageUrl || getYouTubeThumbFromUrl(firstMedia?.videoUrl) || DEFAULT_CHURCH_LOGO;
+      const folderNames = folders.map((f) => f.name).filter(Boolean).slice(0, 5);
+      updateShareMetaTags({
+        title: `${currentCategory} · Gallery - Champhai Bethel Kohhran`,
+        description: folderNames.length
+          ? `${currentCategory} Gallery: ${folderNames.join(', ')}.`
+          : `${currentCategory} thlalak leh video dahkhawmna — Champhai Bethel Kohhran.`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    } else {
+      const firstCatThumb = Object.values(categoryThumbnails)[0];
+      updateShareMetaTags({
+        title: `Kohhran Gallery - Champhai Bethel Kohhran`,
+        description: `Kohhran thlalak leh video dahkhawmna — Champhai Bethel Kohhran.`,
+        imageUrl: firstCatThumb || DEFAULT_CHURCH_LOGO,
+        url: shareUrl,
+      });
+    }
+  }, [location.pathname, currentFolderId, currentFolder, currentCategory, items, allItems, folders, categoryThumbnails]);
 
   const handleSaveFolder = async (e: React.FormEvent) => {
     e.preventDefault();

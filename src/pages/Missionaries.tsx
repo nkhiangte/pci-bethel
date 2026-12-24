@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { Missionary, ServiceHistory } from '../types';
 import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, extractFirstImage, extractAtLeastTwoSentences } from '../utils/shareUtils';
 import { 
   Globe, MapPin, Loader, Plus, Edit, Trash, X, Save, 
   ChevronRight, BookOpen, Upload, User, Image as ImageIcon, Calendar, Trash2,
@@ -97,6 +98,31 @@ const Missionaries: React.FC = () => {
           setSelectedMissionary(null);
       }
   }, [selectedId, missionaries]);
+
+  useEffect(() => {
+    if (selectedMissionary) {
+      const { url: thumb } = extractFirstImage({ imageUrl: selectedMissionary.imageUrl });
+      const parts = [selectedMissionary.qualification, selectedMissionary.field, selectedMissionary.period, extractAtLeastTwoSentences(selectedMissionary.bio)].filter(Boolean);
+      updateShareMetaTags({
+        title: `${selectedMissionary.name} · Missionary - Champhai Bethel Kohhran`,
+        description: parts.join(' · ') || `Missionary supported by Champhai Bethel Kohhran.`,
+        imageUrl: thumb,
+        url: getPublicShareUrl(`/missionaries?id=${selectedMissionary.id}`),
+      });
+    } else if (missionaries.length > 0) {
+      const firstWithImg = missionaries.find((m) => !extractFirstImage({ imageUrl: m.imageUrl }).isLogo);
+      const thumb = firstWithImg ? extractFirstImage({ imageUrl: firstWithImg.imageUrl }).url : DEFAULT_CHURCH_LOGO;
+      const names = missionaries.slice(0, 5).map((m) => (m.field ? `${m.name} (${m.field})` : m.name)).filter(Boolean);
+      updateShareMetaTags({
+        title: `Missionaries - Champhai Bethel Kohhran`,
+        description: names.length
+          ? `Champhai Bethel Kohhran Missionary chawm te (${missionaries.length}): ${names.join(', ')}.`
+          : `Champhai Bethel Kohhran Missionary chawm te chanchin.`,
+        imageUrl: thumb,
+        url: getPublicShareUrl('/missionaries'),
+      });
+    }
+  }, [selectedMissionary, missionaries]);
 
   const openModal = (m: Missionary) => {
       setSearchParams({ id: m.id });

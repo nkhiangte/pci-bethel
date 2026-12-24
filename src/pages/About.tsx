@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, extractFirstImage, extractAtLeastTwoSentences } from '../utils/shareUtils';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -183,6 +184,24 @@ const About: React.FC = () => {
     }
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    const allStaff = [...pastors, ...proPastors, ...elders];
+    const staffWithImg = allStaff.find((s) => !extractFirstImage({ imageUrl: s.imageUrl }).isLogo);
+    const thumb = staffWithImg ? extractFirstImage({ imageUrl: staffWithImg.imageUrl }).url : DEFAULT_CHURCH_LOGO;
+    const titleText = content.mizo_title || content.en_title || 'Kan Kohhran Chanchin';
+    const descText =
+      extractAtLeastTwoSentences(content.mizo_historyText || content.en_historyText) ||
+      content.mizo_subtitle ||
+      content.en_subtitle ||
+      'Champhai Bethel Presbyterian Kohhran chanchin, thil tum leh hruaitute.';
+    updateShareMetaTags({
+      title: `${titleText} - Champhai Bethel Kohhran`,
+      description: descText,
+      imageUrl: thumb,
+      url: getPublicShareUrl('/about'),
+    });
+  }, [content, pastors, proPastors, elders]);
 
   useEffect(() => {
     fetchAllData();

@@ -10,7 +10,7 @@ import { db } from '../services/firebase';
 import { Announcement } from '../types';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
 import { ShareButton } from '../components/ShareButton';
-import { getPublicShareUrl } from '../utils/shareUtils';
+import { getPublicShareUrl, updateShareMetaTags, extractFirstImage, extractAtLeastTwoSentences, DEFAULT_CHURCH_LOGO } from '../utils/shareUtils';
 import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 import { Bell, Plus, Edit, Trash, X, Save, Loader, AlertCircle, Image as ImageIcon, Upload, Trash2, ZoomIn, Type, Play, Youtube, PlusCircle, ArrowRight } from 'lucide-react';
 
@@ -64,6 +64,36 @@ const Announcements: React.FC = () => {
     fetchAnnouncements();
     fetchCategories();
   }, [language]);
+
+  useEffect(() => {
+    const firstWithImg = announcements.find((a) => !extractFirstImage({
+      imageUrl: a.imageUrls?.[0] || a.imageUrl,
+      imageUrls: a.imageUrls,
+      content: a.content,
+      videoUrl: a.videoUrl,
+      videoUrls: a.videoUrls,
+    }).isLogo);
+    const thumb = firstWithImg
+      ? extractFirstImage({
+          imageUrl: firstWithImg.imageUrls?.[0] || firstWithImg.imageUrl,
+          imageUrls: firstWithImg.imageUrls,
+          content: firstWithImg.content,
+          videoUrl: firstWithImg.videoUrl,
+          videoUrls: firstWithImg.videoUrls,
+        }).url
+      : DEFAULT_CHURCH_LOGO;
+    const latest = announcements[0];
+    const titles = announcements.slice(0, 3).map((a) => a.title).filter(Boolean);
+    const excerpt = latest ? extractAtLeastTwoSentences(latest.content) : '';
+    updateShareMetaTags({
+      title: 'Announcements & Hriattirna - Champhai Bethel Kohhran',
+      description: titles.length
+        ? `${titles.join(' · ')}${excerpt ? ` — ${excerpt}` : ''}`
+        : 'Champhai Bethel Kohhran Hriattirna leh Thupuan thar ber te.',
+      imageUrl: thumb,
+      url: getPublicShareUrl('/announcements'),
+    });
+  }, [announcements]);
 
   const fetchCategories = async () => {
     try {

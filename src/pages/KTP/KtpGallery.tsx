@@ -4,6 +4,7 @@ import { GalleryItem, GalleryFolder } from '../../types';
 import { db, storage, handleFirestoreError, OperationType } from '../../services/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, getYouTubeThumbFromUrl } from '../../utils/shareUtils';
 import { 
   Plus, 
   Trash2, 
@@ -322,6 +323,33 @@ const KtpGallery: React.FC = () => {
         unsubscribeItems();
     };
   }, [currentFolderId]);
+
+  useEffect(() => {
+    const shareUrl = getPublicShareUrl(location.pathname);
+    if (currentFolderId && currentFolder) {
+      const firstMedia = items.find((i) => i.imageUrl || getYouTubeThumbFromUrl(i.videoUrl));
+      const thumb = firstMedia?.imageUrl || getYouTubeThumbFromUrl(firstMedia?.videoUrl) || DEFAULT_CHURCH_LOGO;
+      const itemTitles = items.map((i) => i.title).filter(Boolean).slice(0, 5);
+      updateShareMetaTags({
+        title: `${currentFolder.name} · KTP Gallery - Champhai Bethel Kohhran`,
+        description: [currentFolder.description, currentFolder.date ? `Date: ${currentFolder.date}` : '', itemTitles.join(', ')].filter(Boolean).join(' · ') || `${currentFolder.name} — KTP Picture Gallery.`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    } else {
+      const firstMedia = allItems.find((i) => i.imageUrl || getYouTubeThumbFromUrl(i.videoUrl));
+      const thumb = firstMedia?.imageUrl || getYouTubeThumbFromUrl(firstMedia?.videoUrl) || DEFAULT_CHURCH_LOGO;
+      const folderNames = folders.map((f) => f.name).filter(Boolean).slice(0, 5);
+      updateShareMetaTags({
+        title: `KTP Picture Gallery - Champhai Bethel Kohhran`,
+        description: folderNames.length
+          ? `Kristian Ṭhalai Pawl (KTP) Picture Gallery: ${folderNames.join(', ')}.`
+          : `Kristian Ṭhalai Pawl (KTP) thlalak leh video dahkhawmna — Champhai Bethel Kohhran.`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    }
+  }, [location.pathname, currentFolderId, currentFolder, items, allItems, folders]);
 
   const handleSaveFolder = async (e: React.FormEvent) => {
     e.preventDefault();

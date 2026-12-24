@@ -4,6 +4,7 @@ import { ProductionItem, ProductionFolder } from '../../types';
 import { db, storage, handleFirestoreError, OperationType } from '../../services/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { updateShareMetaTags, DEFAULT_CHURCH_LOGO, getPublicShareUrl, getYouTubeThumbFromUrl } from '../../utils/shareUtils';
 import { 
   Plus, 
   Trash2, 
@@ -294,6 +295,29 @@ const KtpProductions: React.FC = () => {
         unsubscribeItems();
     };
   }, [currentFolderId]);
+
+  useEffect(() => {
+    const shareUrl = getPublicShareUrl(location.pathname);
+    const firstMedia = items.find((i) => i.imageUrl || getYouTubeThumbFromUrl(i.videoUrl));
+    const thumb = firstMedia?.imageUrl || getYouTubeThumbFromUrl(firstMedia?.videoUrl) || DEFAULT_CHURCH_LOGO;
+    const itemTitles = items.map((i) => i.title).filter(Boolean).slice(0, 5);
+    if (currentFolderId && currentFolder) {
+      updateShareMetaTags({
+        title: `${currentFolder.name} · KTP Productions - Champhai Bethel Kohhran`,
+        description: itemTitles.length ? `${currentFolder.name}: ${itemTitles.join(', ')}.` : `${currentFolder.name} — KTP Productions.`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    } else {
+      const folderNames = folders.map((f) => f.name).filter(Boolean).slice(0, 5);
+      updateShareMetaTags({
+        title: `KTP Productions - Champhai Bethel Kohhran`,
+        description: folderNames.length ? `KTP Productions: ${folderNames.join(', ')}.` : `Kristian Ṭhalai Pawl Productions — Champhai Bethel Kohhran.`,
+        imageUrl: thumb,
+        url: shareUrl,
+      });
+    }
+  }, [location.pathname, currentFolderId, currentFolder, items, folders]);
 
   const handleSaveFolder = async (e: React.FormEvent) => {
     e.preventDefault();
