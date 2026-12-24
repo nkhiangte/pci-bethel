@@ -4,85 +4,31 @@ import path from "path";
 import fs from "fs";
 import twilio, { Twilio } from "twilio";
 import { GoogleGenAI, Type } from "@google/genai";
-import shareHandler, { resolveShareMeta } from "./api/share";
+import shareHandler, { resolveShareMeta, injectMetaIntoHtml, type ShareMetaResult } from "./api/share";
 
 const DEFAULT_CHURCH_LOGO = "https://www.cpibethel.com/pci-logo.jpg";
 const PRODUCTION_WEB_DOMAIN = "https://www.cpibethel.com";
 
 const BOT_UA_REGEX =
-  /bot|crawl|spider|slurp|facebook|facebot|twitter|whatsapp|telegram|slack|discord|pinterest|google|linkedin|metauri|applebot|signal|imessage|line|viber|skype|unfurl|preview|embedly/i;
+  /bot|crawl|spider|slurp|facebook|facebot|twitter|whatsapp|telegram|slack|discord|pinterest|google|linkedin|meta|applebot|signal|imessage|line|viber|skype|unfurl|preview|embedly|okhttp|cfnetwork|winhttp/i;
 
-function escapeMetaAttr(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function detectImageMimeType(url: string): string {
-  try {
-    const cleanPath = decodeURIComponent(url.split("?")[0]).toLowerCase();
-    if (cleanPath.endsWith(".png")) return "image/png";
-    if (cleanPath.endsWith(".webp")) return "image/webp";
-    if (cleanPath.endsWith(".gif")) return "image/gif";
-  } catch {
-    // ignore decode error
-  }
-  return "image/jpeg";
-}
-
-async function serveIndexWithMeta(req: express.Request, res: express.Response, meta: {
-  title?: string;
-  description?: string;
-  imageUrl?: string;
-  url?: string;
-  ogType?: "website" | "article";
-}) {
+async function serveIndexWithMeta(req: express.Request, res: express.Response, meta: Partial<ShareMetaResult>) {
   const indexPath = path.join(process.cwd(), "dist", "index.html");
   const rootIndexPath = path.join(process.cwd(), "index.html");
   const targetHtmlPath = fs.existsSync(indexPath) ? indexPath : rootIndexPath;
 
   try {
-    let html = fs.readFileSync(targetHtmlPath, "utf8");
-
-    const rawImage = meta.imageUrl || DEFAULT_CHURCH_LOGO;
-    const isDefaultLogo = rawImage === DEFAULT_CHURCH_LOGO;
-    const title = escapeMetaAttr(meta.title || "Champhai Bethel Kohhran");
-    const description = escapeMetaAttr(
-      meta.description ||
-        "Champhai Bethel Presbyterian Kohhran official website ; inkhawm hunbi, rawngbawlna, record vawnthatna leh kohhran hmalakna hrang hrangte tarlanna."
-    );
-    const imageUrl = escapeMetaAttr(rawImage);
-    const url = escapeMetaAttr(meta.url || `${PRODUCTION_WEB_DOMAIN}${req.originalUrl}`);
-    const ogType = meta.ogType || "website";
-    const mimeType = detectImageMimeType(rawImage);
-
-    html = html
-      .replace(/<title>.*?<\/title>/i, `<title>${title}</title>`)
-      .replace(/<meta property="og:type" content=".*?"\s*\/?>/i, `<meta property="og:type" content="${ogType}" />`)
-      .replace(/<meta property="og:title" content=".*?"\s*\/?>/i, `<meta property="og:title" content="${title}" />`)
-      .replace(/<meta name="twitter:title" content=".*?"\s*\/?>/i, `<meta name="twitter:title" content="${title}" />`)
-      .replace(/<meta name="description" content=".*?"\s*\/?>/i, `<meta name="description" content="${description}" />`)
-      .replace(/<meta property="og:description" content=".*?"\s*\/?>/i, `<meta property="og:description" content="${description}" />`)
-      .replace(/<meta name="twitter:description" content=".*?"\s*\/?>/i, `<meta name="twitter:description" content="${description}" />`)
-      .replace(/<meta property="og:image" content=".*?"\s*\/?>/i, `<meta property="og:image" content="${imageUrl}" />`)
-      .replace(/<meta property="og:image:secure_url" content=".*?"\s*\/?>/i, `<meta property="og:image:secure_url" content="${imageUrl}" />`)
-      .replace(/<meta property="og:image:type" content=".*?"\s*\/?>/i, `<meta property="og:image:type" content="${mimeType}" />`)
-      .replace(/<meta name="twitter:image" content=".*?"\s*\/?>/i, `<meta name="twitter:image" content="${imageUrl}" />`)
-      .replace(/<meta itemprop="image" content=".*?"\s*\/?>/i, `<meta itemprop="image" content="${imageUrl}" />`)
-      .replace(/<link rel="image_src" href=".*?"\s*\/?>/i, `<link rel="image_src" href="${imageUrl}" />`)
-      .replace(/<link rel="canonical" href=".*?"\s*\/?>/i, `<link rel="canonical" href="${url}" />`)
-      .replace(/<meta property="og:url" content=".*?"\s*\/?>/i, `<meta property="og:url" content="${url}" />`);
-
-    if (!isDefaultLogo) {
-      html = html
-        .replace(/<meta property="og:image:width" content=".*?"\s*\/?>\s*/i, "")
-        .replace(/<meta property="og:image:height" content=".*?"\s*\/?>\s*/i, "");
-    }
-
-    res.send(html);
+    const template = fs.readFileSync(targetHtmlPath, "utf8");
+    const fullMeta: ShareMetaResult = {
+      title: meta.title || "Champhai Bethel Kohhran",
+      description:
+        meta.description ||
+        "Champhai Bethel Presbyterian Kohhran official website ; inkhawm hunbi, rawngbawlna, record vawnthatna leh kohhran hmalakna hrang hrangte tarlanna.",
+      imageUrl: meta.imageUrl || DEFAULT_CHURCH_LOGO,
+      url: meta.url || `${PRODUCTION_WEB_DOMAIN}${req.originalUrl}`,
+      ogType: meta.ogType || "website",
+    };
+    res.send(injectMetaIntoHtml(template, fullMeta));
   } catch (err) {
     console.error("Error serving index with meta:", err);
     res.sendFile(targetHtmlPath);

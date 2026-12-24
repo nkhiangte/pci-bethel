@@ -1,4 +1,15 @@
-import type { IncomingMessage, ServerResponse } from "http";
+import fs from "fs";
+import path from "path";
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 3500): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const FIREBASE_API_KEY = "AIzaSyCby5_5xWpMRPFrzIcDexEkMaxZU6ZYZvo";
 const FIREBASE_PROJECT_ID = "bethelpci";
@@ -195,7 +206,7 @@ async function fetchFirestoreDocument(collectionPath: string, id: string): Promi
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents/${collectionPath}/${encodeURIComponent(id)}?key=${FIREBASE_API_KEY}`;
-      const response = await fetch(url);
+      const response = await fetchWithTimeout(url);
       if (response.ok) {
         const json = await response.json();
         if (json && json.fields) {
@@ -213,7 +224,7 @@ async function listFirestoreCollection(collectionPath: string, pageSize = 50): P
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents/${collectionPath}?pageSize=${pageSize}&key=${FIREBASE_API_KEY}`;
-      const response = await fetch(url);
+      const response = await fetchWithTimeout(url);
       if (response.ok) {
         const json = await response.json();
         const docs = (json.documents || [])
@@ -272,7 +283,7 @@ async function queryFirestoreWhere(
   for (const dbId of FIRESTORE_DATABASES) {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${dbId}/documents:runQuery?key=${FIREBASE_API_KEY}`;
-      const response = await fetch(url, {
+      const response = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
@@ -1074,54 +1085,95 @@ function detectImageMimeType(url: string): string {
   return "image/jpeg";
 }
 
-export default async function handler(req: any, res: any) {
+const INDEX_HTML_CACHE: Record<string, { html: string; fetchedAt: number }> = {};
+
+async function getIndexHtmlTemplate(req: any): Promise<string | null> {
   try {
-    const qPath = (req.query?.path as string) || "";
-    const qType = (req.query?.type as string) || "";
-    const qId = (req.query?.id as string) || (req.query?.articleId as string) || "";
-
-    let resolvedInput = "/";
-    if (req.url) {
-      const u = new URL(req.url, PRODUCTION_WEB_DOMAIN);
-      const paramPath = qPath || u.searchParams.get("path") || "";
-
-      if (paramPath) {
-        const cleanParams = new URLSearchParams(u.searchParams.toString());
-        cleanParams.delete("path");
-        const qs = cleanParams.toString();
-        const normPath = paramPath.startsWith("/") ? paramPath : `/${paramPath}`;
-        resolvedInput = `${normPath}${qs ? `?${qs}` : ""}`;
-      } else if (u.pathname !== "/api/share") {
-        resolvedInput = `${u.pathname}${u.search}`;
-      } else if (qType || qId) {
-        const col = qType && qType.startsWith("art") ? "articles" : "announcements";
-        resolvedInput = `/${col}${qId ? `/${qId}` : ""}`;
-      }
-    } else if (qPath) {
-      resolvedInput = qPath.startsWith("/") ? qPath : `/${qPath}`;
-    } else if (qType || qId) {
-      const col = qType && qType.startsWith("art") ? "articles" : "announcements";
-      resolvedInput = `/${col}${qId ? `/${qId}` : ""}`;
+    const distPath = path.join(process.cwd(), "dist", "index.html");
+    if (fs.existsSync(distPath)) {
+      return fs.readFileSync(distPath, "utf8");
     }
+  } catch {
+    // ignore fs read errors on serverless
+  }
 
-    const meta = await resolveShareMeta(resolvedInput);
+  const rawHost = String(req.headers?.["x-forwarded-host"] || req.headers?.host || "").trim();
+  const isLocal = !rawHost || rawHost.includes("localhost") || rawHost.startsWith("127.0.0.1");
+  const origin = isLocal ? PRODUCTION_WEB_DOMAIN : `https://${rawHost}`;
+  const cached = INDEX_HTML_CACHE[origin];
+  if (cached && Date.now() - cached.fetchedAt < 300_000) {
+    return cached.html;
+  }
 
-    const safeTitle = escapeHtml(meta.title);
-    const safeDesc = escapeHtml(meta.description);
-    const safeImage = escapeHtml(meta.imageUrl);
-    const safeUrl = escapeHtml(meta.url);
-    const mimeType = detectImageMimeType(meta.imageUrl);
-    const safeJsUrl = JSON.stringify(meta.url).replace(/</g, "\\u003c");
+  try {
+    const resp = await fetchWithTimeout(`${origin}/index.html`, { headers: { Accept: "text/html" } }, 3500);
+    if (resp.ok) {
+      const html = await resp.text();
+      if (html && html.includes("<head") && html.includes("</head>")) {
+        INDEX_HTML_CACHE[origin] = { html, fetchedAt: Date.now() };
+        return html;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to fetch /index.html template:", err);
+  }
 
-    const html = `<!DOCTYPE html>
+  return cached?.html || null;
+}
+
+export function injectMetaIntoHtml(html: string, meta: ShareMetaResult): string {
+  const safeTitle = escapeHtml(meta.title || DEFAULT_SITE_TITLE);
+  const safeDesc = escapeHtml(meta.description || DEFAULT_SITE_DESC);
+  const rawImage = meta.imageUrl || DEFAULT_CHURCH_LOGO;
+  const safeImage = escapeHtml(rawImage);
+  const safeUrl = escapeHtml(meta.url || PRODUCTION_WEB_DOMAIN);
+  const mimeType = detectImageMimeType(rawImage);
+  const isDefaultLogo = rawImage === DEFAULT_CHURCH_LOGO;
+
+  let out = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<meta\s+[^>]*name=["']description["'][^>]*>/i, `<meta name="description" content="${safeDesc}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:type["'][^>]*>/i, `<meta property="og:type" content="${meta.ogType}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:url["'][^>]*>/i, `<meta property="og:url" content="${safeUrl}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:title["'][^>]*>/i, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:description["'][^>]*>/i, `<meta property="og:description" content="${safeDesc}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:image["'][^>]*>/i, `<meta property="og:image" content="${safeImage}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:image:secure_url["'][^>]*>/i, `<meta property="og:image:secure_url" content="${safeImage}" />`)
+    .replace(/<meta\s+[^>]*property=["']og:image:type["'][^>]*>/i, `<meta property="og:image:type" content="${mimeType}" />`)
+    .replace(/<meta\s+[^>]*itemprop=["']image["'][^>]*>/i, `<meta itemprop="image" content="${safeImage}" />`)
+    .replace(/<link\s+[^>]*rel=["']image_src["'][^>]*>/i, `<link rel="image_src" href="${safeImage}" />`)
+    .replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${safeUrl}" />`)
+    .replace(/<meta\s+[^>]*name=["']twitter:title["'][^>]*>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
+    .replace(/<meta\s+[^>]*name=["']twitter:description["'][^>]*>/i, `<meta name="twitter:description" content="${safeDesc}" />`)
+    .replace(/<meta\s+[^>]*name=["']twitter:image["'][^>]*>/i, `<meta name="twitter:image" content="${safeImage}" />`);
+
+  if (!isDefaultLogo) {
+    out = out
+      .replace(/<meta\s+[^>]*property=["']og:image:width["'][^>]*>\s*/gi, "")
+      .replace(/<meta\s+[^>]*property=["']og:image:height["'][^>]*>\s*/gi, "");
+  }
+
+  return out;
+}
+
+function renderLightweightShareHtml(meta: ShareMetaResult, includeRedirect: boolean): string {
+  const safeTitle = escapeHtml(meta.title);
+  const safeDesc = escapeHtml(meta.description);
+  const safeImage = escapeHtml(meta.imageUrl);
+  const safeUrl = escapeHtml(meta.url);
+  const mimeType = detectImageMimeType(meta.imageUrl);
+  const safeJsUrl = JSON.stringify(meta.url).replace(/</g, "\\u003c");
+  const redirectScript = includeRedirect
+    ? `  <script>\n    if (typeof window !== 'undefined' && window.location) {\n      window.location.replace(${safeJsUrl});\n    }\n  </script>\n`
+    : "";
+
+  return `<!DOCTYPE html>
 <html lang="en" prefix="og: http://ogp.me/ns#">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${safeTitle}</title>
   <meta name="description" content="${safeDesc}" />
-
-  <!-- Open Graph / WhatsApp / Facebook / Telegram -->
   <meta property="og:type" content="${meta.ogType}" />
   <meta property="og:site_name" content="Champhai Bethel Kohhran" />
   <meta property="og:title" content="${safeTitle}" />
@@ -1131,29 +1183,16 @@ export default async function handler(req: any, res: any) {
   <meta property="og:image:secure_url" content="${safeImage}" />
   <meta property="og:image:type" content="${mimeType}" />
   <meta property="og:image:alt" content="${safeTitle}" />
-
-  <!-- Schema.org microdata & link image fallback for crawlers -->
   <meta itemprop="name" content="${safeTitle}" />
   <meta itemprop="description" content="${safeDesc}" />
   <meta itemprop="image" content="${safeImage}" />
   <link rel="image_src" href="${safeImage}" />
-
-  <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${safeTitle}" />
   <meta name="twitter:description" content="${safeDesc}" />
   <meta name="twitter:image" content="${safeImage}" />
-
-  <!-- Canonical -->
   <link rel="canonical" href="${safeUrl}" />
-
-  <!-- Real User Browser Redirect (no meta refresh tag so scrapers parse OG tags directly) -->
-  <script>
-    if (typeof window !== 'undefined' && window.location) {
-      window.location.replace(${safeJsUrl});
-    }
-  </script>
-</head>
+${redirectScript}</head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 2rem; text-align: center; background: #f8fafc; color: #334155;">
   <div style="max-width: 500px; margin: 40px auto; background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
     <img src="${safeImage}" alt="${safeTitle}" style="max-width: 100%; height: auto; border-radius: 8px; margin-bottom: 16px;" />
@@ -1163,12 +1202,62 @@ export default async function handler(req: any, res: any) {
   </div>
 </body>
 </html>`;
+}
+
+export default async function handler(req: any, res: any) {
+  try {
+    const qPath = (req.query?.path as string) || "";
+    const qType = (req.query?.type as string) || "";
+    const qId = (req.query?.id as string) || (req.query?.articleId as string) || "";
+
+    let isPageRewrite = Boolean(qPath);
+    let resolvedInput = "/";
+    if (req.url) {
+      const u = new URL(req.url, PRODUCTION_WEB_DOMAIN);
+      const paramPath = qPath || u.searchParams.get("path") || "";
+
+      if (paramPath) {
+        isPageRewrite = true;
+        const cleanParams = new URLSearchParams(u.searchParams.toString());
+        cleanParams.delete("path");
+        const qs = cleanParams.toString();
+        const normPath = paramPath.startsWith("/") ? paramPath : `/${paramPath}`;
+        resolvedInput = `${normPath}${qs ? `?${qs}` : ""}`;
+      } else if (u.pathname !== "/api/share") {
+        isPageRewrite = true;
+        resolvedInput = `${u.pathname}${u.search}`;
+      } else if (qType || qId) {
+        const col = qType && qType.startsWith("art") ? "articles" : "announcements";
+        resolvedInput = `/${col}${qId ? `/${qId}` : ""}`;
+      }
+    } else if (qPath) {
+      isPageRewrite = true;
+      resolvedInput = qPath.startsWith("/") ? qPath : `/${qPath}`;
+    } else if (qType || qId) {
+      const col = qType && qType.startsWith("art") ? "articles" : "announcements";
+      resolvedInput = `/${col}${qId ? `/${qId}` : ""}`;
+    }
+
+    const meta = await resolveShareMeta(resolvedInput);
+
+    let html: string;
+    if (isPageRewrite) {
+      const template = await getIndexHtmlTemplate(req);
+      html = template ? injectMetaIntoHtml(template, meta) : renderLightweightShareHtml(meta, false);
+    } else {
+      html = renderLightweightShareHtml(meta, true);
+    }
 
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=180, s-maxage=300, stale-while-revalidate=86400");
+    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=86400");
     return res.send(html);
   } catch (error: any) {
     console.error("Error generating share preview:", error);
+    const fallbackTemplate = await getIndexHtmlTemplate(req).catch(() => null);
+    if (fallbackTemplate) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.status(200).send(fallbackTemplate);
+    }
     return res.status(500).send("Error generating preview");
   }
 }
