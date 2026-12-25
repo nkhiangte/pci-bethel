@@ -23,6 +23,9 @@ import {
   Play,
   Youtube,
   FolderPlus,
+  FolderInput,
+  Search,
+  Check,
   Copy,
   ExternalLink
 } from 'lucide-react';
@@ -234,6 +237,16 @@ const Gallery: React.FC = () => {
   const [itemForm, setItemForm] = useState<Partial<GalleryItem>>({ title: '', imageUrl: '', videoUrl: '', driveUrl: '', date: new Date().toISOString().split('T')[0] });
   const [selectedItem, setSelectedItem] = useState<GalleryItem | null>(null);
   const [categoryThumbnails, setCategoryThumbnails] = useState<Record<string, string>>({});
+
+  // Move folder states
+  const [movingFolder, setMovingFolder] = useState<GalleryFolder | null>(null);
+  const [allAvailableFolders, setAllAvailableFolders] = useState<GalleryFolder[]>([]);
+  const [moveTargetCategory, setMoveTargetCategory] = useState<GalleryFolder['category']>('Kohhran Hunpui');
+  const [moveTargetParentId, setMoveTargetParentId] = useState<string | null>(null);
+  const [moveFolderSearch, setMoveFolderSearch] = useState('');
+  const [loadingMoveFolders, setLoadingMoveFolders] = useState(false);
+  const [movingInProgress, setMovingInProgress] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -607,6 +620,127 @@ const Gallery: React.FC = () => {
     }
   };
 
+  const getSubtreeFolderIds = (rootId: string, folderPool: GalleryFolder[]): Set<string> => {
+    const ids = new Set<string>([rootId]);
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const f of folderPool) {
+        if (f.parentId === curr && !ids.has(f.id)) {
+          ids.add(f.id);
+          queue.push(f.id);
+        }
+      }
+    }
+    return ids;
+  };
+
+  const openMoveFolderModal = async (folder: GalleryFolder, e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    setMovingFolder(folder);
+    setMoveTargetCategory(folder.category);
+    setMoveTargetParentId(folder.parentId || null);
+    setMoveFolderSearch('');
+    setMoveError(null);
+    setAllAvailableFolders(folders);
+    setLoadingMoveFolders(true);
+
+    try {
+      const snap = await db.collection('gallery_folders').get();
+      const fetched: GalleryFolder[] = snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
+      fetched.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      setAllAvailableFolders(fetched);
+    } catch (error) {
+      console.error("Error loading folders for move:", error);
+    } finally {
+      setLoadingMoveFolders(false);
+    }
+  };
+
+  const handleConfirmMoveFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!movingFolder) return;
+
+    const currentParent = movingFolder.parentId || null;
+    const nextParent = moveTargetParentId || null;
+    const sameLocation = moveTargetCategory === movingFolder.category && nextParent === currentParent;
+    if (sameLocation) {
+      setMovingFolder(null);
+      return;
+    }
+
+    const folderPool = allAvailableFolders.length > 0 ? allAvailableFolders : folders;
+    const subtreeIds = getSubtreeFolderIds(movingFolder.id, folderPool);
+    if (nextParent && subtreeIds.has(nextParent)) {
+      setMoveError("Cannot move a folder into itself or one of its own subfolders.");
+      return;
+    }
+
+    setMovingInProgress(true);
+    setMoveError(null);
+
+    try {
+      if (moveTargetCategory === movingFolder.category) {
+        // Same category: updating parentId moves the entire folder + all subfolders & items underneath it
+        await db.collection('gallery_folders').doc(movingFolder.id).update({
+          parentId: nextParent,
+        });
+      } else {
+        // Cross-category move: update target folder, all descendant subfolders, and all items inside the subtree
+        const ops: Array<{ ref: any; data: Record<string, any> }> = [];
+        ops.push({
+          ref: db.collection('gallery_folders').doc(movingFolder.id),
+          data: { parentId: nextParent, category: moveTargetCategory },
+        });
+
+        for (const fid of subtreeIds) {
+          if (fid !== movingFolder.id) {
+            ops.push({
+              ref: db.collection('gallery_folders').doc(fid),
+              data: { category: moveTargetCategory },
+            });
+          }
+        }
+
+        const catItemsSnap = await db.collection('gallery').where('category', '==', movingFolder.category).get();
+        catItemsSnap.docs.forEach((doc: any) => {
+          const data = doc.data();
+          if (data.folderId && subtreeIds.has(data.folderId)) {
+            ops.push({
+              ref: doc.ref,
+              data: { category: moveTargetCategory },
+            });
+          }
+        });
+
+        const CHUNK_SIZE = 450;
+        for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+          const batch = db.batch();
+          ops.slice(i, i + CHUNK_SIZE).forEach((op) => batch.update(op.ref, op.data));
+          await batch.commit();
+        }
+
+        if (currentFolderId === movingFolder.id) {
+          const targetCatObj = categories.find((c) => c.name === moveTargetCategory || c.label === moveTargetCategory);
+          if (targetCatObj) {
+            navigate(`/gallery/${targetCatObj.path}/${movingFolder.id}`);
+          }
+        }
+      }
+
+      setMovingFolder(null);
+    } catch (error: any) {
+      console.error("Error moving folder:", error);
+      setMoveError(error?.message || "Failed to move folder. Please try again.");
+      handleFirestoreError(error, OperationType.UPDATE, `gallery_folders/${movingFolder.id}`);
+    } finally {
+      setMovingInProgress(false);
+    }
+  };
+
   const handleDeleteItem = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!window.confirm("Delete this image?")) return;
@@ -730,11 +864,21 @@ const Gallery: React.FC = () => {
               </h2>
               
               {isAdmin && (
-                <div className="flex items-center space-x-3">
-                  <p className="text-xs text-slate-500 hidden sm:block">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+                  <p className="text-xs text-slate-500 hidden lg:block">
                     <span className="font-bold text-church-600">Admin Tip:</span> Use the handle <GripVertical size={14} className="inline" /> to drag and reorder items.
                   </p>
-                  <div className="flex space-x-2">
+                  <div className="flex flex-wrap gap-2">
+                    {currentFolder && (
+                      <button
+                        type="button"
+                        onClick={() => openMoveFolderModal(currentFolder)}
+                        className="flex items-center px-3.5 py-2 bg-white text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-sm text-sm font-medium"
+                        title="Move this folder to another folder"
+                      >
+                        <FolderInput size={17} className="mr-1.5 text-church-600" /> Move Folder
+                      </button>
+                    )}
                     <button 
                       onClick={() => setIsAddingFolder(true)}
                       className="flex items-center px-4 py-2 bg-church-600 text-white rounded-lg hover:bg-church-700 transition shadow-sm"
@@ -815,12 +959,24 @@ const Gallery: React.FC = () => {
                       <p className="text-xs text-slate-500 mt-1">{folder.date}</p>
                       
                       {isAdmin && (
-                        <button 
-                          onClick={(e) => handleDeleteFolder(folder.id, e)}
-                          className="absolute top-2 right-2 p-1.5 text-red-500 opacity-0 group-hover:opacity-100 hover:bg-red-50 rounded-full transition"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <div className="absolute top-2 right-2 flex items-center space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10">
+                          <button
+                            type="button"
+                            onClick={(e) => openMoveFolderModal(folder, e)}
+                            className="p-1.5 bg-white/95 text-church-600 hover:bg-church-50 rounded-full shadow-sm border border-slate-200/80 transition"
+                            title="Move folder to another folder"
+                          >
+                            <FolderInput size={14} />
+                          </button>
+                          <button 
+                            type="button"
+                            onClick={(e) => handleDeleteFolder(folder.id, e)}
+                            className="p-1.5 bg-white/95 text-red-500 hover:bg-red-50 rounded-full shadow-sm border border-slate-200/80 transition"
+                            title="Delete folder"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       )}
                     </Link>
                   ))}
@@ -1024,217 +1180,226 @@ const Gallery: React.FC = () => {
 
         {/* Add Item Modal */}
         {isAddingItem && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm">
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
             >
-              <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-church-900 text-white">
-                <h3 className="text-xl font-bold">Add New {itemType === 'photo' ? 'Photo' : 'Video'}</h3>
+              <div className="shrink-0 px-5 py-3.5 border-b border-slate-100 flex justify-between items-center bg-church-900 text-white">
+                <h3 className="text-lg font-bold">Add New {itemType === 'photo' ? 'Photo' : itemType === 'video' ? 'Video' : 'Drive Link'}</h3>
                 <button onClick={() => setIsAddingItem(false)} className="text-white/70 hover:text-white transition">
-                  <X size={24} />
+                  <X size={22} />
                 </button>
               </div>
               
-              <div className="flex border-b border-slate-100">
+              <div className="shrink-0 flex border-b border-slate-100">
                 <button 
+                  type="button"
                   onClick={() => setItemType('photo')}
-                  className={`flex-1 py-3 text-sm font-bold transition ${itemType === 'photo' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 py-2.5 text-sm font-bold transition ${itemType === 'photo' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   Photo
                 </button>
                 <button 
+                  type="button"
                   onClick={() => setItemType('video')}
-                  className={`flex-1 py-3 text-sm font-bold transition ${itemType === 'video' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 py-2.5 text-sm font-bold transition ${itemType === 'video' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   Video
                 </button>
                 <button 
+                  type="button"
                   onClick={() => setItemType('drive')}
-                  className={`flex-1 py-3 text-sm font-bold transition ${itemType === 'drive' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 py-2.5 text-sm font-bold transition ${itemType === 'drive' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   Drive Link
                 </button>
               </div>
 
-              <form onSubmit={handleSaveItem} className="p-6 space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1">Title</label>
-                  <input 
-                    required
-                    type="text"
-                    disabled={uploading}
-                    className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
-                    placeholder={`e.g. ${itemType === 'photo' ? 'Group Photo' : itemType === 'video' ? 'Worship Video' : 'Google Drive Folder'}`}
-                    value={itemForm.title}
-                    onChange={e => setItemForm({...itemForm, title: e.target.value})}
-                  />
-                </div>
-                
-                {itemType === 'drive' ? (
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">Google Drive URL</label>
-                    <input 
-                      type="url"
-                      required
-                      disabled={uploading}
-                      className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
-                      placeholder="https://drive.google.com/..."
-                      value={itemForm.driveUrl || ''}
-                      onChange={e => setItemForm({...itemForm, driveUrl: e.target.value})}
-                    />
-                  </div>
-                ) : itemType === 'photo' ? (
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">Upload Photos</label>
-                    <div className="mt-1 flex flex-col items-center justify-center px-6 pt-5 pb-6 border-2 border-slate-300 border-dashed rounded-lg hover:border-church-400 transition-colors relative overflow-hidden">
-                      {filePreviews.length > 0 ? (
-                        <div className="w-full space-y-4">
-                          <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto p-2">
-                            {filePreviews.map((preview, idx) => (
-                              <div key={idx} className="relative aspect-square rounded-lg overflow-hidden group">
-                                <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-                                <button 
-                                  type="button"
-                                  onClick={() => handleRemoveFile(idx)}
-                                  className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"
-                                  disabled={uploading}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="text-center">
-                            <label className="cursor-pointer text-sm font-bold text-church-600 hover:text-church-500">
-                              Add more photos
-                              <input 
-                                type="file" 
-                                className="sr-only" 
-                                multiple
-                                accept="image/*"
-                                onChange={handleFileChange}
-                                disabled={uploading}
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1 text-center">
-                          <Upload className="mx-auto h-12 w-12 text-slate-400" />
-                          <div className="flex text-sm text-slate-600">
-                            <label className="relative cursor-pointer bg-white rounded-md font-medium text-church-600 hover:text-church-500 focus-within:outline-none">
-                              <span>Upload files</span>
-                              <input 
-                                type="file" 
-                                className="sr-only" 
-                                multiple
-                                accept="image/*"
-                                onChange={handleFileChange}
-                                disabled={uploading}
-                              />
-                            </label>
-                            <p className="pl-1">or drag and drop</p>
-                          </div>
-                          <p className="text-xs text-slate-500">PNG, JPG, GIF up to 10MB each</p>
-                        </div>
-                      )}
-                      
-                      {uploading && (
-                        <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 z-10">
-                          <Loader2 className="animate-spin text-church-600 mb-2" size={32} />
-                          <div className="w-full max-w-[200px] bg-slate-200 rounded-full h-2 mb-1">
-                            <div 
-                              className="bg-church-600 h-2 rounded-full transition-all duration-300" 
-                              style={{ width: `${uploadProgress}%` }}
-                            ></div>
-                          </div>
-                          <p className="text-xs font-bold text-church-700">{Math.round(uploadProgress)}% Uploading...</p>
-                        </div>
-                      )}
-                    </div>
-                    
-                    <div className="mt-4">
-                      <div className="flex items-center my-4">
-                        <div className="flex-1 border-t border-slate-200"></div>
-                        <span className="px-3 text-xs font-bold text-slate-400 uppercase">OR</span>
-                        <div className="flex-1 border-t border-slate-200"></div>
-                      </div>
-                      
-                      <label className="block text-sm font-bold text-slate-700 mb-1">Image URL (Direct or Google Drive)</label>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                          <ExternalLink size={18} className="text-slate-400" />
-                        </div>
-                        <input 
-                          type="url"
-                          disabled={uploading || selectedFiles.length > 0}
-                          className="w-full border border-slate-300 rounded-lg p-3 pl-10 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
-                          placeholder="https://example.com/image.jpg"
-                          value={itemForm.imageUrl}
-                          onChange={e => setItemForm({...itemForm, imageUrl: e.target.value})}
-                        />
-                      </div>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        Tip: You can paste a Google Drive sharing link here.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">YouTube Video URL</label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Youtube size={18} className="text-slate-400" />
-                      </div>
+              <form onSubmit={handleSaveItem} className="flex flex-col flex-1 min-h-0">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Title</label>
                       <input 
                         required
-                        type="url"
-                        className="w-full border border-slate-300 rounded-lg pl-10 pr-3 py-3 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition"
-                        placeholder="https://www.youtube.com/watch?v=..."
-                        value={itemForm.videoUrl}
-                        onChange={e => setItemForm({...itemForm, videoUrl: e.target.value})}
+                        type="text"
+                        disabled={uploading}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
+                        placeholder={`e.g. ${itemType === 'photo' ? 'Group Photo' : itemType === 'video' ? 'Worship Video' : 'Google Drive Folder'}`}
+                        value={itemForm.title}
+                        onChange={e => setItemForm({...itemForm, title: e.target.value})}
                       />
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">Paste the full YouTube link here.</p>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
+                      <input 
+                        required
+                        type="date"
+                        disabled={uploading}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
+                        value={itemForm.date}
+                        onChange={e => setItemForm({...itemForm, date: e.target.value})}
+                      />
+                    </div>
                   </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1">Date</label>
-                  <input 
-                    required
-                    type="date"
-                    disabled={uploading}
-                    className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
-                    value={itemForm.date}
-                    onChange={e => setItemForm({...itemForm, date: e.target.value})}
-                  />
+                  
+                  {itemType === 'drive' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Google Drive URL</label>
+                      <input 
+                        type="url"
+                        required
+                        disabled={uploading}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
+                        placeholder="https://drive.google.com/..."
+                        value={itemForm.driveUrl || ''}
+                        onChange={e => setItemForm({...itemForm, driveUrl: e.target.value})}
+                      />
+                    </div>
+                  ) : itemType === 'photo' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Upload Photos</label>
+                      <div className="mt-1 flex flex-col items-center justify-center px-4 py-3.5 border-2 border-slate-300 border-dashed rounded-lg hover:border-church-400 transition-colors relative overflow-hidden">
+                        {filePreviews.length > 0 ? (
+                          <div className="w-full space-y-2.5">
+                            <div className="grid grid-cols-4 gap-1.5 max-h-36 overflow-y-auto p-1">
+                              {filePreviews.map((preview, idx) => (
+                                <div key={idx} className="relative aspect-square rounded-md overflow-hidden group">
+                                  <img src={preview} alt="Preview" className="w-full h-full object-cover" />
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleRemoveFile(idx)}
+                                    className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition"
+                                    disabled={uploading}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="text-center">
+                              <label className="cursor-pointer text-xs font-bold text-church-600 hover:text-church-500">
+                                + Add more photos ({filePreviews.length} selected)
+                                <input 
+                                  type="file" 
+                                  className="sr-only" 
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleFileChange}
+                                  disabled={uploading}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1 text-center">
+                            <Upload className="mx-auto h-8 w-8 text-slate-400" />
+                            <div className="flex justify-center text-sm text-slate-600">
+                              <label className="relative cursor-pointer bg-white rounded-md font-medium text-church-600 hover:text-church-500 focus-within:outline-none">
+                                <span>Upload files</span>
+                                <input 
+                                  type="file" 
+                                  className="sr-only" 
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleFileChange}
+                                  disabled={uploading}
+                                />
+                              </label>
+                              <p className="pl-1">or drag and drop</p>
+                            </div>
+                            <p className="text-[11px] text-slate-500">PNG, JPG, GIF up to 10MB each</p>
+                          </div>
+                        )}
+                        
+                        {uploading && (
+                          <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 z-10">
+                            <Loader2 className="animate-spin text-church-600 mb-2" size={28} />
+                            <div className="w-full max-w-[200px] bg-slate-200 rounded-full h-2 mb-1">
+                              <div 
+                                className="bg-church-600 h-2 rounded-full transition-all duration-300" 
+                                style={{ width: `${uploadProgress}%` }}
+                              ></div>
+                            </div>
+                            <p className="text-xs font-bold text-church-700">{Math.round(uploadProgress)}% Uploading...</p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {selectedFiles.length === 0 && (
+                        <div className="mt-2.5">
+                          <div className="flex items-center my-2">
+                            <div className="flex-1 border-t border-slate-200"></div>
+                            <span className="px-2.5 text-[11px] font-bold text-slate-400 uppercase">OR</span>
+                            <div className="flex-1 border-t border-slate-200"></div>
+                          </div>
+                          
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Image URL (Direct or Google Drive)</label>
+                          <div className="relative">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                              <ExternalLink size={16} className="text-slate-400" />
+                            </div>
+                            <input 
+                              type="url"
+                              disabled={uploading}
+                              className="w-full border border-slate-300 rounded-lg py-2 pr-3 pl-9 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition disabled:bg-slate-50"
+                              placeholder="https://example.com/image.jpg"
+                              value={itemForm.imageUrl}
+                              onChange={e => setItemForm({...itemForm, imageUrl: e.target.value})}
+                            />
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Tip: You can paste a Google Drive sharing link here.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">YouTube Video URL</label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                          <Youtube size={16} className="text-slate-400" />
+                        </div>
+                        <input 
+                          required
+                          type="url"
+                          className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none transition"
+                          placeholder="https://www.youtube.com/watch?v=..."
+                          value={itemForm.videoUrl}
+                          onChange={e => setItemForm({...itemForm, videoUrl: e.target.value})}
+                        />
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">Paste the full YouTube link here.</p>
+                    </div>
+                  )}
                 </div>
-                <div className="flex space-x-3 pt-4">
+
+                <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex space-x-3">
                   <button 
                     type="button"
                     disabled={uploading}
                     onClick={() => setIsAddingItem(false)}
-                    className="flex-1 px-4 py-3 border border-slate-300 rounded-lg font-bold text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                    className="flex-1 px-4 py-2.5 border border-slate-300 bg-white rounded-lg font-bold text-sm text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button 
                     type="submit"
                     disabled={uploading || (itemType === 'photo' && selectedFiles.length === 0 && !itemForm.imageUrl) || (itemType === 'video' && !itemForm.videoUrl)}
-                    className="flex-1 px-4 py-3 bg-church-600 text-white rounded-lg font-bold hover:bg-church-700 transition flex items-center justify-center shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 px-4 py-2.5 bg-church-600 text-white rounded-lg font-bold text-sm hover:bg-church-700 transition flex items-center justify-center shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {uploading ? (
                       <>
-                        <Loader2 size={18} className="mr-2 animate-spin" />
+                        <Loader2 size={16} className="mr-2 animate-spin" />
                         Uploading...
                       </>
                     ) : (
                       <>
-                        <Save size={18} className="mr-2" /> {itemType === 'photo' ? 'Add Photo' : 'Add Video'}
+                        <Save size={16} className="mr-2" /> {itemType === 'photo' ? 'Add Photo' : itemType === 'video' ? 'Add Video' : 'Add Link'}
                       </>
                     )}
                   </button>
@@ -1290,6 +1455,254 @@ const Gallery: React.FC = () => {
                   {selectedItem.date}
                 </p>
               </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Move Folder Modal */}
+        {movingFolder && (
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => !movingInProgress && setMovingFolder(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-5 sm:p-6 border-b border-slate-100 flex justify-between items-center bg-church-900 text-white">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <FolderInput size={22} className="text-church-300 shrink-0" />
+                  <h3 className="text-lg sm:text-xl font-bold truncate">Move Folder</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={movingInProgress}
+                  onClick={() => setMovingFolder(null)}
+                  className="text-white/70 hover:text-white transition disabled:opacity-50"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+
+              {(() => {
+                const pool = allAvailableFolders.length > 0 ? allAvailableFolders : folders;
+                const subtreeIds = getSubtreeFolderIds(movingFolder.id, pool);
+                const nestedFolderCount = subtreeIds.size - 1;
+                const directAndNestedItemCount = allItems.filter(
+                  (it) => it.folderId && subtreeIds.has(it.folderId)
+                ).length;
+
+                const catFolders = pool.filter(
+                  (f) => f.category === moveTargetCategory && !subtreeIds.has(f.id)
+                );
+
+                // Build hierarchical options sorted by date (newest first)
+                const treeOptions: Array<{ folder: GalleryFolder; depth: number; pathLabel: string }> = [];
+                const visited = new Set<string>();
+                const appendChildren = (parentId: string | null, depth: number, prefix: string) => {
+                  const children = catFolders
+                    .filter((f) => (f.parentId || null) === parentId)
+                    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+                  for (const child of children) {
+                    if (visited.has(child.id)) continue;
+                    visited.add(child.id);
+                    const fullPath = prefix ? `${prefix} / ${child.name}` : child.name;
+                    treeOptions.push({ folder: child, depth, pathLabel: fullPath });
+                    appendChildren(child.id, depth + 1, fullPath);
+                  }
+                };
+                appendChildren(null, 0, '');
+
+                // Include any orphaned folders in that category whose parent wasn't found
+                for (const f of catFolders) {
+                  if (!visited.has(f.id)) {
+                    treeOptions.push({ folder: f, depth: 0, pathLabel: f.name });
+                  }
+                }
+
+                const q = moveFolderSearch.trim().toLowerCase();
+                const filteredOptions = q
+                  ? treeOptions.filter(
+                      (o) =>
+                        o.folder.name.toLowerCase().includes(q) ||
+                        o.pathLabel.toLowerCase().includes(q)
+                    )
+                  : treeOptions;
+
+                const currentParent = movingFolder.parentId || null;
+                const nextParent = moveTargetParentId || null;
+                const isSameLocation =
+                  moveTargetCategory === movingFolder.category && nextParent === currentParent;
+
+                return (
+                  <form onSubmit={handleConfirmMoveFolder} className="p-5 sm:p-6 space-y-4">
+                    <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3.5">
+                      <div className="flex items-center space-x-2 text-slate-900 font-bold text-sm">
+                        <Folder size={16} className="text-amber-500 shrink-0" fill="currentColor" fillOpacity={0.25} />
+                        <span className="truncate">{movingFolder.name}</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        Moving this folder moves the entire folder
+                        {nestedFolderCount > 0 ? `, ${nestedFolderCount} subfolder${nestedFolderCount === 1 ? '' : 's'}` : ''}
+                        {directAndNestedItemCount > 0 ? `, and ${directAndNestedItemCount} item${directAndNestedItemCount === 1 ? '' : 's'} inside it` : ' and all contents inside it'}.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Target Category
+                      </label>
+                      <select
+                        value={moveTargetCategory}
+                        disabled={movingInProgress}
+                        onChange={(e) => {
+                          const newCat = e.target.value as GalleryFolder['category'];
+                          setMoveTargetCategory(newCat);
+                          setMoveTargetParentId(
+                            newCat === movingFolder.category ? (movingFolder.parentId || null) : null
+                          );
+                        }}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-800 focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none bg-white"
+                      >
+                        {categories.map((cat) => (
+                          <option key={cat.path} value={cat.name}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Destination Folder
+                        </label>
+                        {loadingMoveFolders && (
+                          <span className="text-[11px] text-slate-400 flex items-center">
+                            <Loader2 size={12} className="animate-spin mr-1" /> Loading...
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative mb-2">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={moveFolderSearch}
+                          onChange={(e) => setMoveFolderSearch(e.target.value)}
+                          placeholder="Search destination folder..."
+                          className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-church-500 focus:border-church-500 outline-none"
+                        />
+                      </div>
+
+                      <div className="border border-slate-200 rounded-xl max-h-60 overflow-y-auto divide-y divide-slate-100 bg-slate-50/50">
+                        <button
+                          type="button"
+                          disabled={movingInProgress}
+                          onClick={() => setMoveTargetParentId(null)}
+                          className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between text-sm transition ${
+                            moveTargetParentId === null
+                              ? 'bg-church-50 text-church-800 font-bold'
+                              : 'hover:bg-white text-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2 min-w-0">
+                            <Folder size={16} className="text-church-600 shrink-0" />
+                            <span className="truncate">Top Level ({moveTargetCategory} Root)</span>
+                            {moveTargetCategory === movingFolder.category && currentParent === null && (
+                              <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">
+                                Current
+                              </span>
+                            )}
+                          </div>
+                          {moveTargetParentId === null && (
+                            <Check size={16} className="text-church-600 shrink-0" />
+                          )}
+                        </button>
+
+                        {filteredOptions.map(({ folder: opt, depth }) => {
+                          const isSelected = moveTargetParentId === opt.id;
+                          const isCurrentParent =
+                            moveTargetCategory === movingFolder.category && currentParent === opt.id;
+                          const depthPadClasses = ['pl-3.5', 'pl-7', 'pl-11', 'pl-14', 'pl-16'];
+                          const padClass = depthPadClasses[Math.min(depth, depthPadClasses.length - 1)];
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={movingInProgress}
+                              onClick={() => setMoveTargetParentId(opt.id)}
+                              className={`w-full ${padClass} pr-3.5 py-2.5 text-left flex items-center justify-between text-sm transition ${
+                                isSelected
+                                  ? 'bg-church-50 text-church-800 font-bold'
+                                  : 'hover:bg-white text-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center space-x-2 min-w-0">
+                                <Folder
+                                  size={15}
+                                  className="text-amber-500 shrink-0"
+                                  fill="currentColor"
+                                  fillOpacity={0.2}
+                                />
+                                <span className="truncate">{opt.name}</span>
+                                <span className="text-[11px] text-slate-400 shrink-0">{opt.date}</span>
+                                {isCurrentParent && (
+                                  <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 shrink-0">
+                                    Current
+                                  </span>
+                                )}
+                              </div>
+                              {isSelected && <Check size={16} className="text-church-600 shrink-0" />}
+                            </button>
+                          );
+                        })}
+
+                        {filteredOptions.length === 0 && q && (
+                          <div className="px-4 py-4 text-center text-xs text-slate-500">
+                            No matching folders found in {moveTargetCategory}.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {moveError && (
+                      <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                        {moveError}
+                      </div>
+                    )}
+
+                    <div className="flex space-x-3 pt-2">
+                      <button
+                        type="button"
+                        disabled={movingInProgress}
+                        onClick={() => setMovingFolder(null)}
+                        className="flex-1 px-4 py-2.5 border border-slate-300 rounded-lg font-bold text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={movingInProgress || isSameLocation}
+                        className="flex-1 px-4 py-2.5 bg-church-600 text-white rounded-lg font-bold hover:bg-church-700 transition flex items-center justify-center shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {movingInProgress ? (
+                          <>
+                            <Loader2 size={17} className="mr-2 animate-spin" /> Moving...
+                          </>
+                        ) : (
+                          <>
+                            <FolderInput size={17} className="mr-2" /> Move Folder
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                );
+              })()}
             </motion.div>
           </div>
         )}

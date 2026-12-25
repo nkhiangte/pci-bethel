@@ -864,155 +864,161 @@ const KtpGallery: React.FC = () => {
 
         {/* Add Item Modal */}
         {isAddingItem && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm">
             <motion.div 
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
             >
-              <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-church-900 text-white">
-                <h3 className="text-xl font-bold">Add New {itemType === 'photo' ? 'Photo' : 'Video'}</h3>
+              <div className="shrink-0 px-5 py-3.5 border-b border-slate-100 flex justify-between items-center bg-church-900 text-white">
+                <h3 className="text-lg font-bold">Add New {itemType === 'photo' ? 'Photo' : 'Video'}</h3>
                 <button onClick={() => setIsAddingItem(false)} className="text-white/70 hover:text-white transition">
-                  <X size={24} />
+                  <X size={22} />
                 </button>
               </div>
               
-              <div className="flex border-b border-slate-100">
+              <div className="shrink-0 flex border-b border-slate-100">
                 <button 
+                  type="button"
                   onClick={() => setItemType('photo')}
-                  className={`flex-1 py-3 text-sm font-bold transition ${itemType === 'photo' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 py-2.5 text-sm font-bold transition ${itemType === 'photo' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   Photo
                 </button>
                 <button 
+                  type="button"
                   onClick={() => setItemType('video')}
-                  className={`flex-1 py-3 text-sm font-bold transition ${itemType === 'video' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 py-2.5 text-sm font-bold transition ${itemType === 'video' ? 'text-church-600 border-b-2 border-church-600 bg-church-50/50' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   Video
                 </button>
               </div>
 
-              <form onSubmit={handleSaveItem} className="p-6 space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1">Title</label>
-                  <input 
-                    required
-                    type="text"
-                    disabled={uploading}
-                    className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-church-500 outline-none transition disabled:bg-slate-50"
-                    placeholder={`e.g. ${itemType === 'photo' ? 'Group Photo' : 'Worship Video'}`}
-                    value={itemForm.title}
-                    onChange={e => setItemForm({...itemForm, title: e.target.value})}
-                  />
-                </div>
-                
-                {itemType === 'photo' ? (
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">Upload Photos</label>
-                    <div className="mt-1 flex flex-col items-center justify-center px-6 pt-5 pb-6 border-2 border-slate-300 border-dashed rounded-lg hover:border-church-400 transition-colors relative overflow-hidden">
-                      {filePreviews.length > 0 ? (
-                        <div className="w-full space-y-4">
-                          <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto p-2">
-                            {filePreviews.map((preview, idx) => (
-                              <div key={idx} className="relative aspect-square rounded-lg overflow-hidden group">
-                                <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-                                <button 
-                                  type="button"
-                                  onClick={() => handleRemoveFile(idx)}
-                                  className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"
-                                  disabled={uploading}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="text-center">
-                            <label className="cursor-pointer text-sm font-bold text-church-600 hover:text-church-500">
-                              Add more photos
-                              <input 
-                                type="file" 
-                                className="sr-only" 
-                                multiple
-                                accept="image/*"
-                                onChange={handleFileChange}
-                                disabled={uploading}
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1 text-center">
-                          <Upload className="mx-auto h-12 w-12 text-slate-400" />
-                          <div className="flex text-sm text-slate-600">
-                            <label className="relative cursor-pointer bg-white rounded-md font-medium text-church-600 hover:text-church-500 focus-within:outline-none">
-                              <span>Upload files</span>
-                              <input 
-                                type="file" 
-                                className="sr-only" 
-                                multiple
-                                accept="image/*"
-                                onChange={handleFileChange}
-                                disabled={uploading}
-                              />
-                            </label>
-                            <p className="pl-1">or drag and drop</p>
-                          </div>
-                        </div>
-                      )}
-                      
-                      {uploading && (
-                        <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 z-10">
-                          <Loader2 className="animate-spin text-church-600 mb-2" size={32} />
-                          <p className="text-xs font-bold text-church-700">{Math.round(uploadProgress)}% Uploading...</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">YouTube Video URL</label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Youtube size={18} className="text-slate-400" />
-                      </div>
+              <form onSubmit={handleSaveItem} className="flex flex-col flex-1 min-h-0">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Title</label>
                       <input 
                         required
-                        type="url"
-                        className="w-full border border-slate-300 rounded-lg pl-10 pr-3 py-3 focus:ring-2 focus:ring-church-500 outline-none transition"
-                        placeholder="https://www.youtube.com/watch?v=..."
-                        value={itemForm.videoUrl}
-                        onChange={e => setItemForm({...itemForm, videoUrl: e.target.value})}
+                        type="text"
+                        disabled={uploading}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-church-500 outline-none transition disabled:bg-slate-50"
+                        placeholder={`e.g. ${itemType === 'photo' ? 'Group Photo' : 'Worship Video'}`}
+                        value={itemForm.title}
+                        onChange={e => setItemForm({...itemForm, title: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
+                      <input 
+                        required
+                        type="date"
+                        disabled={uploading}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-church-500 outline-none transition disabled:bg-slate-50"
+                        value={itemForm.date}
+                        onChange={e => setItemForm({...itemForm, date: e.target.value})}
                       />
                     </div>
                   </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1">Date</label>
-                  <input 
-                    required
-                    type="date"
-                    disabled={uploading}
-                    className="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-church-500 outline-none transition disabled:bg-slate-50"
-                    value={itemForm.date}
-                    onChange={e => setItemForm({...itemForm, date: e.target.value})}
-                  />
+                  
+                  {itemType === 'photo' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Upload Photos</label>
+                      <div className="mt-1 flex flex-col items-center justify-center px-4 py-3.5 border-2 border-slate-300 border-dashed rounded-lg hover:border-church-400 transition-colors relative overflow-hidden">
+                        {filePreviews.length > 0 ? (
+                          <div className="w-full space-y-2.5">
+                            <div className="grid grid-cols-4 gap-1.5 max-h-36 overflow-y-auto p-1">
+                              {filePreviews.map((preview, idx) => (
+                                <div key={idx} className="relative aspect-square rounded-md overflow-hidden group">
+                                  <img src={preview} alt="Preview" className="w-full h-full object-cover" />
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleRemoveFile(idx)}
+                                    className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition"
+                                    disabled={uploading}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="text-center">
+                              <label className="cursor-pointer text-xs font-bold text-church-600 hover:text-church-500">
+                                + Add more photos ({filePreviews.length} selected)
+                                <input 
+                                  type="file" 
+                                  className="sr-only" 
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleFileChange}
+                                  disabled={uploading}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1 text-center">
+                            <Upload className="mx-auto h-8 w-8 text-slate-400" />
+                            <div className="flex justify-center text-sm text-slate-600">
+                              <label className="relative cursor-pointer bg-white rounded-md font-medium text-church-600 hover:text-church-500 focus-within:outline-none">
+                                <span>Upload files</span>
+                                <input 
+                                  type="file" 
+                                  className="sr-only" 
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleFileChange}
+                                  disabled={uploading}
+                                />
+                              </label>
+                              <p className="pl-1">or drag and drop</p>
+                            </div>
+                          </div>
+                        )}
+                        
+                        {uploading && (
+                          <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 z-10">
+                            <Loader2 className="animate-spin text-church-600 mb-2" size={28} />
+                            <p className="text-xs font-bold text-church-700">{Math.round(uploadProgress)}% Uploading...</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">YouTube Video URL</label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                          <Youtube size={16} className="text-slate-400" />
+                        </div>
+                        <input 
+                          required
+                          type="url"
+                          className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-church-500 outline-none transition"
+                          placeholder="https://www.youtube.com/watch?v=..."
+                          value={itemForm.videoUrl}
+                          onChange={e => setItemForm({...itemForm, videoUrl: e.target.value})}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="flex space-x-3 pt-4">
+
+                <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex space-x-3">
                   <button 
                     type="button"
                     disabled={uploading}
                     onClick={() => setIsAddingItem(false)}
-                    className="flex-1 px-4 py-3 border border-slate-300 rounded-lg font-bold text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                    className="flex-1 px-4 py-2.5 border border-slate-300 bg-white rounded-lg font-bold text-sm text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button 
                     type="submit"
                     disabled={uploading || (itemType === 'photo' && selectedFiles.length === 0 && !itemForm.imageUrl) || (itemType === 'video' && !itemForm.videoUrl)}
-                    className="flex-1 px-4 py-3 bg-church-600 text-white rounded-lg font-bold hover:bg-church-700 transition flex items-center justify-center shadow-md disabled:opacity-50"
+                    className="flex-1 px-4 py-2.5 bg-church-600 text-white rounded-lg font-bold text-sm hover:bg-church-700 transition flex items-center justify-center shadow-md disabled:opacity-50"
                   >
                     {uploading ? 'Uploading...' : 'Save'}
                   </button>

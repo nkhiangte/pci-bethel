@@ -70,6 +70,7 @@ const Navbar: React.FC = () => {
         { name: 'Inkhawm Chanvo', path: '/inkhawm-chanvo' },
       ]
     },
+    { name: 'Events & Programs', path: '/events' },
     { 
       name: 'Resources', 
       path: '#',
