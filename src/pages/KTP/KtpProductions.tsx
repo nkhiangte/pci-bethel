@@ -141,39 +141,41 @@ const SortableProductionItem: React.FC<SortableProductionItemProps> = ({ item, i
         <div className="flex-1 min-w-0">
           <h4 className="font-bold text-slate-800 truncate">{item.title}</h4>
           <div className="flex items-center text-xs text-slate-500 mt-1">
-            <Calendar size={12} className="mr-1" />
+            <Calendar size={12} className="mr-1 shrink-0" />
             {item.date}
           </div>
         </div>
-        {isAdmin && (
-          <div 
-            {...attributes} 
-            {...listeners}
-            className="p-2 text-slate-400 hover:text-church-600 cursor-grab active:cursor-grabbing bg-slate-50 rounded-lg hover:bg-church-50 transition-colors ml-2"
-            title="Drag to reorder"
-          >
-            <GripVertical size={20} />
-          </div>
-        )}
       </div>
       
       {isAdmin && (
-        <div className="absolute top-2 right-2 flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button 
-            onClick={(e) => { e.stopPropagation(); onEdit(item); }}
-            className="p-2 bg-white/90 text-church-600 rounded-full shadow-md hover:bg-church-50 transition"
-            title="Edit Details"
+        <>
+          <div
+            {...attributes}
+            {...listeners}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-2 left-2 z-10 flex items-center gap-0.5 px-2 py-1 bg-white/95 text-church-700 border border-church-300 rounded-lg shadow-md hover:bg-church-50 cursor-grab active:cursor-grabbing touch-none transition-colors"
+            title="Drag to reorder"
           >
-            <Edit2 size={16} />
-          </button>
-          <button 
-            onClick={(e) => { e.stopPropagation(); onDelete(item.id, e); }}
-            className="p-2 bg-white/90 text-red-500 rounded-full shadow-md hover:bg-red-50 transition"
-            title="Delete Item"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
+            <GripVertical size={15} />
+            <span className="text-[11px] font-bold leading-none">Drag</span>
+          </div>
+          <div className="absolute top-2 right-2 z-10 flex space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+            <button 
+              onClick={(e) => { e.stopPropagation(); onEdit(item); }}
+              className="p-2 bg-white/90 text-church-600 rounded-full shadow-md hover:bg-church-50 transition"
+              title="Edit Details"
+            >
+              <Edit2 size={16} />
+            </button>
+            <button 
+              onClick={(e) => { e.stopPropagation(); onDelete(item.id, e); }}
+              className="p-2 bg-white/90 text-red-500 rounded-full shadow-md hover:bg-red-50 transition"
+              title="Delete Item"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

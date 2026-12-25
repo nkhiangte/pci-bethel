@@ -139,56 +139,58 @@ const SortableGalleryItem: React.FC<SortableGalleryItemProps> = ({ item, isAdmin
         )}
       </div>
       <div className="p-4 flex justify-between items-start">
-        <div>
-          <h4 className="font-bold text-slate-800 truncate max-w-[150px]">{item.title}</h4>
+        <div className="min-w-0 flex-1">
+          <h4 className="font-bold text-slate-800 truncate">{item.title}</h4>
           <div className="flex items-center text-xs text-slate-500 mt-1">
-            <Calendar size={12} className="mr-1" />
+            <Calendar size={12} className="mr-1 shrink-0" />
             {item.date}
           </div>
         </div>
-        {isAdmin && (
-          <div 
-            {...attributes} 
-            {...listeners}
-            className="p-2 text-slate-400 hover:text-church-600 cursor-grab active:cursor-grabbing bg-slate-50 rounded-lg hover:bg-church-50 transition-colors"
-            title="Drag to reorder"
-          >
-            <GripVertical size={20} />
-          </div>
-        )}
       </div>
       
       {isAdmin && (
-        <div className="absolute top-2 right-2 flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button 
-            onClick={(e) => { e.stopPropagation(); onEdit(item); }}
-            className="p-2 bg-white/90 text-church-600 rounded-full shadow-md hover:bg-church-50 transition"
-            title="Edit Details"
+        <>
+          <div
+            {...attributes}
+            {...listeners}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-2 left-2 z-10 flex items-center gap-0.5 px-2 py-1 bg-white/95 text-church-700 border border-church-300 rounded-lg shadow-md hover:bg-church-50 cursor-grab active:cursor-grabbing touch-none transition-colors"
+            title="Drag to reorder"
           >
-            <Edit2 size={16} />
-          </button>
-          <button 
-            onClick={(e) => { 
-              e.stopPropagation(); 
-              const url = item.videoUrl || item.imageUrl;
-              if (url) {
-                navigator.clipboard.writeText(url);
-                alert('URL copied to clipboard!');
-              }
-            }}
-            className="p-2 bg-white/90 text-emerald-600 rounded-full shadow-md hover:bg-emerald-50 transition"
-            title="Copy URL"
-          >
-            <Copy size={16} />
-          </button>
-          <button 
-            onClick={(e) => onDelete(item.id, e)}
-            className="p-2 bg-white/90 text-red-500 rounded-full shadow-md hover:bg-red-50 transition"
-            title="Delete Item"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
+            <GripVertical size={15} />
+            <span className="text-[11px] font-bold leading-none">Drag</span>
+          </div>
+          <div className="absolute top-2 right-2 z-10 flex space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+            <button 
+              onClick={(e) => { e.stopPropagation(); onEdit(item); }}
+              className="p-2 bg-white/90 text-church-600 rounded-full shadow-md hover:bg-church-50 transition"
+              title="Edit Details"
+            >
+              <Edit2 size={16} />
+            </button>
+            <button 
+              onClick={(e) => { 
+                e.stopPropagation(); 
+                const url = item.videoUrl || item.imageUrl;
+                if (url) {
+                  navigator.clipboard.writeText(url);
+                  alert('URL copied to clipboard!');
+                }
+              }}
+              className="p-2 bg-white/90 text-emerald-600 rounded-full shadow-md hover:bg-emerald-50 transition"
+              title="Copy URL"
+            >
+              <Copy size={16} />
+            </button>
+            <button 
+              onClick={(e) => onDelete(item.id, e)}
+              className="p-2 bg-white/90 text-red-500 rounded-full shadow-md hover:bg-red-50 transition"
+              title="Delete Item"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </>
       )}
     </div>
   );
@@ -865,9 +867,6 @@ const Gallery: React.FC = () => {
               
               {isAdmin && (
                 <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-                  <p className="text-xs text-slate-500 hidden lg:block">
-                    <span className="font-bold text-church-600">Admin Tip:</span> Use the handle <GripVertical size={14} className="inline" /> to drag and reorder items.
-                  </p>
                   <div className="flex flex-wrap gap-2">
                     {currentFolder && (
                       <button
@@ -991,6 +990,16 @@ const Gallery: React.FC = () => {
                 </div>
 
                 {/* Items (Photos) */}
+                {isAdmin && items.length > 1 && (
+                  <p className="text-xs text-slate-600 mb-3 flex items-center gap-1">
+                    <span className="font-bold text-church-600">Admin Tip:</span>
+                    <span>Use the</span>
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-white text-church-700 border border-church-300 rounded font-bold text-[11px]">
+                      <GripVertical size={12} /> Drag
+                    </span>
+                    <span>handle on any item to reorder.</span>
+                  </p>
+                )}
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
