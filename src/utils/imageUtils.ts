@@ -59,10 +59,11 @@ export async function compressImageToDataUrl(file: File | Blob, maxWidth = 1200,
  */
 export async function uploadImageToFirebaseStorage(
   fileOrBlob: File | Blob,
-  folder = 'uploads'
+  folder = 'uploads',
+  onProgress?: (percent: number) => void
 ): Promise<string> {
   if (!storage || typeof storage.ref !== 'function') {
-    throw new Error('Firebase Storage is not initialized.');
+    throw new Error('Firebase Storage bucket is not initialized.');
   }
 
   const rawExt =
@@ -77,11 +78,33 @@ export async function uploadImageToFirebaseStorage(
   const storageRef = storage.ref().child(`${cleanFolder}/${fileName}`);
   const metadata = fileOrBlob.type ? { contentType: fileOrBlob.type } : undefined;
 
-  const snapshot = await storageRef.put(fileOrBlob, metadata);
-  const downloadUrl = await snapshot.ref.getDownloadURL();
-  if (!downloadUrl) {
-    throw new Error('Could not retrieve Firebase Storage download URL.');
-  }
+  const uploadTask = storageRef.put(fileOrBlob, metadata);
+  const downloadUrl = await new Promise<string>((resolve, reject) => {
+    uploadTask.on(
+      'state_changed',
+      (snapshot: any) => {
+        if (onProgress && snapshot.totalBytes > 0) {
+          onProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+        }
+      },
+      (error: any) => {
+        reject(error instanceof Error ? error : new Error(error?.message || 'Firebase Storage upload failed.'));
+      },
+      async () => {
+        try {
+          const url = await uploadTask.snapshot.ref.getDownloadURL();
+          if (!url) {
+            reject(new Error('Could not retrieve Firebase Storage download URL.'));
+            return;
+          }
+          resolve(url);
+        } catch (err: any) {
+          reject(err instanceof Error ? err : new Error(err?.message || 'Could not retrieve Firebase Storage download URL.'));
+        }
+      }
+    );
+  });
+
   return downloadUrl;
 }
 

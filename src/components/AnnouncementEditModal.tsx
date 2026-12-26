@@ -64,6 +64,7 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [newVideoUrl, setNewVideoUrl] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -76,6 +77,7 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
     if (!files || files.length === 0) return;
 
     setUploadingImage(true);
+    setUploadProgress(0);
     try {
       const newUrls: string[] = [];
       const newCaps: string[] = [];
@@ -85,7 +87,10 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         try {
-          const downloadUrl = await uploadImageToFirebaseStorage(file, 'announcements');
+          const downloadUrl = await uploadImageToFirebaseStorage(file, 'announcements', (pct) => {
+            const overall = Math.round(((i * 100) + pct) / files.length);
+            setUploadProgress(overall);
+          });
           newUrls.push(downloadUrl);
           newCaps.push('');
         } catch (fileError: any) {
@@ -112,6 +117,7 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
       alert(`Image upload failed: ${error?.message || 'Unknown error'}`);
     } finally {
       setUploadingImage(false);
+      setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -372,7 +378,9 @@ const AnnouncementEditModal: React.FC<AnnouncementEditModalProps> = ({
             />
             
             {uploadingImage && (
-              <p className="text-[10px] text-church-600 font-bold uppercase tracking-widest animate-pulse">Uploading to ImgBB...</p>
+              <p className="text-[10px] text-church-600 font-bold uppercase tracking-widest animate-pulse">
+                Uploading to Firebase Storage{uploadProgress !== null ? ` (${uploadProgress}%)` : ''}...
+              </p>
             )}
           </div>
 

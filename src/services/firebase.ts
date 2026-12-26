@@ -129,8 +129,11 @@ try {
     db = firebase.firestore(app);
   }
   
-  auth = firebase.auth();
-  storage = firebase.storage();
+  auth = firebase.auth(app);
+  storage = firebase.storage(app);
+  if (typeof storage?.setMaxUploadRetryTime === 'function') {
+    storage.setMaxUploadRetryTime(30000);
+  }
   
   // FIX: Removed conflicting experimentalForceLongPolling and invalid 'merge' property
   db.settings({

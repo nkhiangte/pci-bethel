@@ -192,13 +192,13 @@ const StaffEditModal: React.FC<StaffEditModalProps> = ({ staff, onClose, onSave,
           // Convert to blob and upload
           canvas.toBlob(async (blob) => {
               if (blob) {
-                  await uploadToImgBB(blob);
+                  await uploadToFirebaseStorage(blob);
               }
           }, 'image/jpeg', 0.9);
       }
   };
 
-  const uploadToImgBB = async (imageBlob: Blob) => {
+  const uploadToFirebaseStorage = async (imageBlob: Blob) => {
       setIsUploading(true);
       try {
           const downloadUrl = await uploadImageToFirebaseStorage(imageBlob, 'staff_profiles');
