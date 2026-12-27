@@ -155,6 +155,94 @@ export const formatDefaultMonthTitle = (now: Date = new Date()): string => {
 };
 
 /**
+ * Splits raw pasted text or existing roster lines into clean, unnumbered individual names
+ * (one per entry), stripping prefixes like "1)", "7.", "(2)", bullets, tabs, and multi-space column gaps.
+ * When every parsed item carries a distinct numeric index (e.g. two-column 1..6 + 7..12 lists),
+ * sorts items in numeric order.
+ */
+export const cleanAndSplitRosterNames = (input: string | string[] | null | undefined): string[] => {
+  if (!input) return [];
+  const rawLines = Array.isArray(input) ? input : input.split(/\r?\n/);
+
+  interface ParsedEntry {
+    name: string;
+    orderNum?: number;
+  }
+
+  const parsed: ParsedEntry[] = [];
+  const markerRegex = /(?:^|\s+)(?:\((\d+)\)|(\d+)\s*[)\].:]|(\d+)\s+[-–—])\s*/g;
+
+  for (const rawLine of rawLines) {
+    if (!rawLine || !rawLine.trim()) continue;
+    // Split on tabs or 2+ consecutive spaces (common when copying 2-column tables/PDFs)
+    const columnChunks = rawLine.split(/\t|[ \u00A0]{2,}/);
+
+    for (const chunk of columnChunks) {
+      const trimmedChunk = chunk.trim();
+      if (!trimmedChunk) continue;
+
+      markerRegex.lastIndex = 0;
+      const matches: { index: number; endIndex: number; num: number }[] = [];
+      let m: RegExpExecArray | null;
+      while ((m = markerRegex.exec(trimmedChunk)) !== null) {
+        const numStr = m[1] || m[2] || m[3];
+        const num = parseInt(numStr, 10);
+        if (!Number.isNaN(num)) {
+          matches.push({
+            index: m.index,
+            endIndex: m.index + m[0].length,
+            num,
+          });
+        }
+      }
+
+      if (matches.length === 0) {
+        const cleaned = trimmedChunk
+          .replace(/^[•●▪◦▸►‣\-–—*]+\s*/, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleaned) parsed.push({ name: cleaned });
+      } else {
+        // Capture any unnumbered prefix before the first numbered item
+        if (matches[0].index > 0) {
+          const leadingText = trimmedChunk
+            .slice(0, matches[0].index)
+            .replace(/^[•●▪◦▸►‣\-–—*]+\s*/, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (leadingText) parsed.push({ name: leadingText });
+        }
+
+        for (let i = 0; i < matches.length; i++) {
+          const segStart = matches[i].endIndex;
+          const segEnd = i + 1 < matches.length ? matches[i + 1].index : trimmedChunk.length;
+          const segText = trimmedChunk
+            .slice(segStart, segEnd)
+            .replace(/^[•●▪◦▸►‣\-–—*]+\s*/, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (segText) {
+            parsed.push({ name: segText, orderNum: matches[i].num });
+          }
+        }
+      }
+    }
+  }
+
+  if (parsed.length > 1) {
+    const allNumbered = parsed.every((p) => typeof p.orderNum === 'number');
+    if (allNumbered) {
+      const uniqueNums = new Set(parsed.map((p) => p.orderNum));
+      if (uniqueNums.size === parsed.length) {
+        parsed.sort((a, b) => (a.orderNum as number) - (b.orderNum as number));
+      }
+    }
+  }
+
+  return parsed.map((p) => p.name);
+};
+
+/**
  * Parses a human-entered month label such as "December", "Dec 2026", "January 2026"
  */
 const parseMonthField = (monthText?: string): { monthIndex: number; year?: number } | null => {

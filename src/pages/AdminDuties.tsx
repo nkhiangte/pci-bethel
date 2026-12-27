@@ -11,6 +11,7 @@ import {
   archiveAndResetAllDutiesIfDue,
   archiveAndResetMonthlyDutiesIfDue,
   archiveAndResetWeeklyDutiesIfDue,
+  cleanAndSplitRosterNames,
   formatDefaultMonthTitle,
   formatDefaultWeekRange,
   getLatestMonthlyCycle,
@@ -40,10 +41,20 @@ const AdminDuties: React.FC = () => {
     initTemplate();
   }, []);
 
+  const normalizeDutyForAdmin = (raw: WeeklyDuty): WeeklyDuty => {
+    const titled = withAutoDutyTitles(raw);
+    return {
+      ...titled,
+      thawhlawmChiartute: cleanAndSplitRosterNames(titled.thawhlawmChiartute),
+      ushers: cleanAndSplitRosterNames(titled.ushers),
+      buhfaithamHralhtute: cleanAndSplitRosterNames(titled.buhfaithamHralhtute),
+    };
+  };
+
   const fetchDuties = async () => {
     setLoading(true);
     if (!db || !db.collection) {
-        setDuties(withAutoDutyTitles({
+        setDuties(normalizeDutyForAdmin({
           ...getConstants('en').weeklyDuty,
           month: formatDefaultMonthTitle(),
           weekRange: formatDefaultWeekRange(),
@@ -54,7 +65,7 @@ const AdminDuties: React.FC = () => {
     try {
       const { weekly, monthly, latestDuties } = await archiveAndResetAllDutiesIfDue(db);
       if (weekly.rolledOver || monthly.rolledOver) {
-        if (latestDuties) setDuties(withAutoDutyTitles(latestDuties));
+        if (latestDuties) setDuties(normalizeDutyForAdmin(latestDuties));
         const messages: string[] = [];
         if (weekly.rolledOver) {
           messages.push(
@@ -76,7 +87,7 @@ const AdminDuties: React.FC = () => {
       }
 
       if (latestDuties) {
-        const normalized = withAutoDutyTitles(latestDuties);
+        const normalized = normalizeDutyForAdmin(latestDuties);
         if (normalized.weekRange !== latestDuties.weekRange || normalized.month !== latestDuties.month) {
           await db.collection('weeklyDuties').doc('current').set(normalized, { merge: true });
         }
@@ -87,9 +98,9 @@ const AdminDuties: React.FC = () => {
 
       const doc = await db.collection('weeklyDuties').doc('current').get();
       if (doc.exists) {
-        setDuties(withAutoDutyTitles(doc.data() as WeeklyDuty));
+        setDuties(normalizeDutyForAdmin(doc.data() as WeeklyDuty));
       } else {
-        setDuties(withAutoDutyTitles({
+        setDuties(normalizeDutyForAdmin({
           ...getConstants('en').weeklyDuty,
           month: formatDefaultMonthTitle(),
           weekRange: formatDefaultWeekRange(),
@@ -97,7 +108,7 @@ const AdminDuties: React.FC = () => {
       }
     } catch (error) {
       console.error("Error fetching duties:", error);
-      setDuties(withAutoDutyTitles({
+      setDuties(normalizeDutyForAdmin({
         ...getConstants('en').weeklyDuty,
         month: formatDefaultMonthTitle(),
         weekRange: formatDefaultWeekRange(),
@@ -111,10 +122,43 @@ const AdminDuties: React.FC = () => {
     setDuties({ ...duties, [field]: value });
   };
 
-  const handleArrayChange = (field: 'thawhlawmChiartute' | 'ushers', value: string) => {
+  const handleArrayChange = (field: 'thawhlawmChiartute' | 'ushers' | 'buhfaithamHralhtute', value: string) => {
       if (!duties) return;
-      const array = value.split('\n').filter(line => line.trim() !== '');
+      const array = value.split('\n');
       setDuties({ ...duties, [field]: array });
+  };
+
+  const handleRosterPaste = (
+    e: React.ClipboardEvent<HTMLTextAreaElement>,
+    field: 'thawhlawmChiartute' | 'ushers' | 'buhfaithamHralhtute'
+  ) => {
+    const pasted = e.clipboardData?.getData('text');
+    if (!pasted) return;
+
+    e.preventDefault();
+    const textarea = e.currentTarget;
+    const currentValue = textarea.value;
+    const start = textarea.selectionStart ?? currentValue.length;
+    const end = textarea.selectionEnd ?? currentValue.length;
+
+    const cleanedPasted = cleanAndSplitRosterNames(pasted).join('\n');
+    const before = currentValue.slice(0, start);
+    const after = currentValue.slice(end);
+    const needsLeadingNewline = before.length > 0 && !before.endsWith('\n');
+    const needsTrailingNewline = after.length > 0 && !after.startsWith('\n');
+
+    const combined =
+      before +
+      (needsLeadingNewline ? '\n' : '') +
+      cleanedPasted +
+      (needsTrailingNewline ? '\n' : '') +
+      after;
+
+    setDuties((prev) => (prev ? { ...prev, [field]: cleanAndSplitRosterNames(combined) } : prev));
+  };
+
+  const handleCleanRosterField = (field: 'thawhlawmChiartute' | 'ushers' | 'buhfaithamHralhtute') => {
+    setDuties((prev) => (prev ? { ...prev, [field]: cleanAndSplitRosterNames(prev[field]) } : prev));
   };
 
   // Helper for deeply nested program fields
@@ -158,6 +202,9 @@ const AdminDuties: React.FC = () => {
           const payload: WeeklyDuty = withAutoDutyTitles({
               ...duties,
               id: duties.id || 'current',
+              thawhlawmChiartute: cleanAndSplitRosterNames(duties.thawhlawmChiartute),
+              ushers: cleanAndSplitRosterNames(duties.ushers),
+              buhfaithamHralhtute: cleanAndSplitRosterNames(duties.buhfaithamHralhtute),
               lastCycleKey: weeklyCycle.cycleKey,
               updatedAt: nowIso,
               lastMonthlyCycleKey: monthlyCycle.monthKey,
@@ -279,10 +326,10 @@ ${duties.servicePrograms.morning.map(p => `${p.label}: ${p.value}`).join('\n')}
 ${duties.servicePrograms.evening.map(p => `${p.label}: ${p.value}`).join('\n')}
 
 *THAWHLALWM CHHIARTU*
-${duties.thawhlawmChiartute.join(', ')}
+${cleanAndSplitRosterNames(duties.thawhlawmChiartute).join(', ')}
 
 *USHERS*
-${duties.ushers.join(', ')}
+${cleanAndSplitRosterNames(duties.ushers).join(', ')}
 
 _Hriattirna: A chunga hming tarlante khan mawhphurhna theuh i hlen ang u._`;
   };
@@ -587,22 +634,70 @@ _Hriattirna: A chunga hming tarlante khan mawhphurhna theuh i hlen ang u._`;
                   {/* Lists */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                          <label className="block text-sm font-bold text-slate-700 mb-2">Thawhlawm Chhiartute (One per line)</label>
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                              <label className="block text-sm font-bold text-slate-700">Thawhlawm Chhiartute (One per line)</label>
+                              <button
+                                  type="button"
+                                  onClick={() => handleCleanRosterField('thawhlawmChiartute')}
+                                  className="text-[11px] font-bold text-church-700 bg-church-50 hover:bg-church-100 border border-church-200 px-2 py-1 rounded-md transition"
+                                  title="Split multi-name lines and strip numbering"
+                              >
+                                  Clean &amp; Split
+                              </button>
+                          </div>
                           <textarea 
                               className="w-full border p-3 rounded-lg h-40 font-mono text-sm" 
-                              value={duties.thawhlawmChiartute.join('\n')} 
-                              onChange={e => handleArrayChange('thawhlawmChiartute', e.target.value)} 
+                              placeholder="Paste names here — numbering is removed automatically (one name per line)"
+                              value={(duties.thawhlawmChiartute || []).join('\n')} 
+                              onChange={e => handleArrayChange('thawhlawmChiartute', e.target.value)}
+                              onPaste={e => handleRosterPaste(e, 'thawhlawmChiartute')}
+                              onBlur={() => handleCleanRosterField('thawhlawmChiartute')}
                           />
-                          <NotifyList names={duties.thawhlawmChiartute} role="Thawhlawm Chhiartu" />
+                          <NotifyList names={cleanAndSplitRosterNames(duties.thawhlawmChiartute)} role="Thawhlawm Chhiartu" />
                       </div>
                       <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                          <label className="block text-sm font-bold text-slate-700 mb-2">Ushers (One per line)</label>
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                              <label className="block text-sm font-bold text-slate-700">Ushers (One per line)</label>
+                              <button
+                                  type="button"
+                                  onClick={() => handleCleanRosterField('ushers')}
+                                  className="text-[11px] font-bold text-church-700 bg-church-50 hover:bg-church-100 border border-church-200 px-2 py-1 rounded-md transition"
+                                  title="Split multi-name lines and strip numbering"
+                              >
+                                  Clean &amp; Split
+                              </button>
+                          </div>
                           <textarea 
                               className="w-full border p-3 rounded-lg h-40 font-mono text-sm" 
-                              value={duties.ushers.join('\n')} 
-                              onChange={e => handleArrayChange('ushers', e.target.value)} 
+                              placeholder="Paste names here — numbering is removed automatically (one name per line)"
+                              value={(duties.ushers || []).join('\n')} 
+                              onChange={e => handleArrayChange('ushers', e.target.value)}
+                              onPaste={e => handleRosterPaste(e, 'ushers')}
+                              onBlur={() => handleCleanRosterField('ushers')}
                           />
-                          <NotifyList names={duties.ushers} role="Usher" />
+                          <NotifyList names={cleanAndSplitRosterNames(duties.ushers)} role="Usher" />
+                      </div>
+                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 md:col-span-2">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                              <label className="block text-sm font-bold text-slate-700">Buhfaitham Hralhtute (One per line)</label>
+                              <button
+                                  type="button"
+                                  onClick={() => handleCleanRosterField('buhfaithamHralhtute')}
+                                  className="text-[11px] font-bold text-church-700 bg-church-50 hover:bg-church-100 border border-church-200 px-2 py-1 rounded-md transition"
+                                  title="Split multi-name lines and strip numbering"
+                              >
+                                  Clean &amp; Split
+                              </button>
+                          </div>
+                          <textarea 
+                              className="w-full border p-3 rounded-lg h-32 font-mono text-sm" 
+                              placeholder="Paste names here — numbering is removed automatically (one name per line)"
+                              value={(duties.buhfaithamHralhtute || []).join('\n')} 
+                              onChange={e => handleArrayChange('buhfaithamHralhtute', e.target.value)}
+                              onPaste={e => handleRosterPaste(e, 'buhfaithamHralhtute')}
+                              onBlur={() => handleCleanRosterField('buhfaithamHralhtute')}
+                          />
+                          <NotifyList names={cleanAndSplitRosterNames(duties.buhfaithamHralhtute)} role="Buhfaitham Hralhtu" />
                       </div>
                   </div>
 

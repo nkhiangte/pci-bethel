@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getConstants } from '../constants';
 import {
   applyDutyRolloverViewGuard,
+  cleanAndSplitRosterNames,
   formatDefaultMonthTitle,
   formatDefaultWeekRange,
   getLatestMonthlyCycle,
@@ -245,70 +246,80 @@ const ThlaTinaRawngbawltute: React.FC = () => {
             </div>
             
             <div className="p-6 sm:p-10 space-y-12">
-                {/* Offering Counters */}
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
-                        <div className="p-3 bg-church-50 rounded-xl text-church-600">
-                            <Users size={24} />
-                        </div>
-                        <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">{t.home.offeringCounters}</h5>
-                    </div>
-                    
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {weeklyDuty.thawhlawmChiartute?.map((name, i) => (
-                            <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
-                                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100">{i + 1}</span>
-                                <span className="font-bold text-slate-700 text-base">{name}</span>
-                            </div>
-                        ))}
-                        {(!weeklyDuty.thawhlawmChiartute || weeklyDuty.thawhlawmChiartute.length === 0) && (
-                            <div className="col-span-full p-4 text-center text-slate-500 italic">No members assigned</div>
-                        )}
-                    </div>
-                </div>
+                {(() => {
+                  const cleanCounters = cleanAndSplitRosterNames(weeklyDuty.thawhlawmChiartute);
+                  const cleanUshers = cleanAndSplitRosterNames(weeklyDuty.ushers);
+                  const cleanBuhfaitham = cleanAndSplitRosterNames(weeklyDuty.buhfaithamHralhtute);
 
-                {/* Ushers */}
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
-                        <div className="p-3 bg-church-50 rounded-xl text-church-600">
-                            <UserCircle size={24} />
-                        </div>
-                        <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">{t.home.ushers}</h5>
-                    </div>
-                    
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {weeklyDuty.ushers?.map((name, i) => (
-                            <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
-                                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100">{i + 1}</span>
-                                <span className="font-bold text-slate-700 text-base">{name}</span>
-                            </div>
-                        ))}
-                        {(!weeklyDuty.ushers || weeklyDuty.ushers.length === 0) && (
-                            <div className="col-span-full p-4 text-center text-slate-500 italic">No members assigned</div>
-                        )}
-                    </div>
-                </div>
-                
-                {/* Buhfaitham Hralhtute */}
-                {weeklyDuty.buhfaithamHralhtute && weeklyDuty.buhfaithamHralhtute.length > 0 && (
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
-                            <div className="p-3 bg-church-50 rounded-xl text-church-600">
-                                <Users size={24} />
-                            </div>
-                            <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">Buhfaitham Hralhtute</h5>
-                        </div>
-                        
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {weeklyDuty.buhfaithamHralhtute.map((name, i) => (
-                                <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
-                                    <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100">{i + 1}</span>
-                                    <span className="font-bold text-slate-700 text-base">{name}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
+                  return (
+                    <>
+                      {/* Offering Counters */}
+                      <div className="space-y-6">
+                          <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
+                              <div className="p-3 bg-church-50 rounded-xl text-church-600">
+                                  <Users size={24} />
+                              </div>
+                              <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">{t.home.offeringCounters}</h5>
+                          </div>
+                          
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              {cleanCounters.map((name, i) => (
+                                  <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
+                                      <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100 shrink-0">{i + 1}</span>
+                                      <span className="font-bold text-slate-700 text-base">{name}</span>
+                                  </div>
+                              ))}
+                              {cleanCounters.length === 0 && (
+                                  <div className="col-span-full p-4 text-center text-slate-500 italic">No members assigned</div>
+                              )}
+                          </div>
+                      </div>
+
+                      {/* Ushers */}
+                      <div className="space-y-6">
+                          <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
+                              <div className="p-3 bg-church-50 rounded-xl text-church-600">
+                                  <UserCircle size={24} />
+                              </div>
+                              <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">{t.home.ushers}</h5>
+                          </div>
+                          
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              {cleanUshers.map((name, i) => (
+                                  <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
+                                      <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100 shrink-0">{i + 1}</span>
+                                      <span className="font-bold text-slate-700 text-base">{name}</span>
+                                  </div>
+                              ))}
+                              {cleanUshers.length === 0 && (
+                                  <div className="col-span-full p-4 text-center text-slate-500 italic">No members assigned</div>
+                              )}
+                          </div>
+                      </div>
+                      
+                      {/* Buhfaitham Hralhtute */}
+                      {cleanBuhfaitham.length > 0 && (
+                          <div className="space-y-6">
+                              <div className="flex items-center gap-3 pb-4 border-b-2 border-church-50">
+                                  <div className="p-3 bg-church-50 rounded-xl text-church-600">
+                                      <Users size={24} />
+                                  </div>
+                                  <h5 className="text-lg font-black text-slate-800 uppercase tracking-widest">Buhfaitham Hralhtute</h5>
+                              </div>
+                              
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  {cleanBuhfaitham.map((name, i) => (
+                                      <div key={i} className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-church-200 transition-colors">
+                                          <span className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-church-600 font-black shadow-sm text-sm border border-slate-100 shrink-0">{i + 1}</span>
+                                          <span className="font-bold text-slate-700 text-base">{name}</span>
+                                      </div>
+                                  ))}
+                              </div>
+                          </div>
+                      )}
+                    </>
+                  );
+                })()}
             </div>
         </div>
       </div>

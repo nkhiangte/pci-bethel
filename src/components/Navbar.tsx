@@ -129,18 +129,18 @@ const Navbar: React.FC = () => {
                   <SantaHat className="absolute -top-4 -left-2.5 w-9 h-7 -rotate-12 drop-shadow-md pointer-events-none select-none" />
                 )}
               </div>
-              <span className="font-bold text-xl leading-tight tracking-tight text-white">Champhai Bethel Kohhran</span>
+              <span className="font-bold text-lg xl:text-xl leading-tight tracking-tight text-white whitespace-nowrap">Champhai Bethel Kohhran</span>
             </Link>
           </div>
           
           <div className="hidden lg:block">
-            <div className="ml-10 flex items-center flex-wrap gap-x-2 gap-y-2">
+            <div className="ml-4 xl:ml-8 flex items-center gap-x-1 xl:gap-x-1.5 whitespace-nowrap">
               {navLinks.map((link) => (
                 <div key={link.name} className="relative group z-10 hover:z-30 h-full flex items-center">
                   {link.children ? (
                     <>
                       <button
-                        className={`px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200 flex items-center ${
+                        className={`px-2 xl:px-2.5 py-2 rounded-md text-xs xl:text-sm font-medium transition-colors duration-200 flex items-center whitespace-nowrap ${
                           isParentActive(link.children)
                             ? 'text-white bg-church-800'
                             : 'text-slate-300 hover:text-white'
@@ -232,7 +232,7 @@ const Navbar: React.FC = () => {
                   ) : (
                     <Link
                       to={link.path}
-                      className={`px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200 ${
+                      className={`px-2 xl:px-2.5 py-2 rounded-md text-xs xl:text-sm font-medium transition-colors duration-200 whitespace-nowrap ${
                         isActive(link.path)
                           ? 'bg-church-800 text-white'
                           : 'text-slate-300 hover:bg-church-800 hover:text-white'
@@ -248,7 +248,7 @@ const Navbar: React.FC = () => {
               {isAdmin && (
                  <Link
                    to="/admin"
-                   className="px-3 py-2 rounded-md text-sm font-medium text-red-400 hover:bg-church-800 flex items-center"
+                   className="px-2 xl:px-2.5 py-2 rounded-md text-xs xl:text-sm font-medium text-red-400 hover:bg-church-800 flex items-center whitespace-nowrap"
                  >
                    <Shield size={14} className="mr-1" /> {t.nav.admin}
                  </Link>

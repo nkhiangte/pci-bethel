@@ -14,6 +14,7 @@ import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils
 import { getPublicShareUrl, updateShareMetaTags, DEFAULT_CHURCH_LOGO } from '../utils/shareUtils';
 import {
   applyDutyRolloverViewGuard,
+  cleanAndSplitRosterNames,
   formatDefaultMonthTitle,
   formatDefaultWeekRange,
   getLatestMonthlyCycle,
@@ -511,16 +512,19 @@ const Home: React.FC = () => {
                             <h5 className="text-[11px] font-black text-slate-600 uppercase tracking-widest">{t.home.offeringCounters}</h5>
                         </div>
                         <div className="divide-y divide-slate-100">
-                            {weeklyDuty.thawhlawmChiartute && weeklyDuty.thawhlawmChiartute.length > 0 ? (
-                                weeklyDuty.thawhlawmChiartute.map((name, i) => (
+                            {(() => {
+                              const cleanCounters = cleanAndSplitRosterNames(weeklyDuty.thawhlawmChiartute);
+                              return cleanCounters.length > 0 ? (
+                                cleanCounters.map((name, i) => (
                                     <div key={i} className="flex items-center gap-3 py-1.5 group">
-                                        <div className="w-1.5 h-1.5 rounded-full bg-church-500 group-hover:bg-church-700 transition-colors"></div>
+                                        <div className="w-1.5 h-1.5 rounded-full bg-church-500 group-hover:bg-church-700 transition-colors shrink-0"></div>
                                         <span className="text-sm font-bold text-slate-800">{name}</span>
                                     </div>
                                 ))
-                            ) : (
+                              ) : (
                                 <p className="text-xs italic text-slate-400 py-2">-</p>
-                            )}
+                              );
+                            })()}
                         </div>
                     </div>
 
@@ -529,17 +533,20 @@ const Home: React.FC = () => {
                             <UserCircle size={16} className="text-church-600" />
                             <h5 className="text-[11px] font-black text-slate-600 uppercase tracking-widest">{t.home.ushers}</h5>
                         </div>
-                        <div className="grid grid-cols-1 gap-x-6 gap-y-0 divide-y divide-slate-100 border-t border-slate-100">
-                            {weeklyDuty.ushers && weeklyDuty.ushers.length > 0 ? (
-                                weeklyDuty.ushers.map((name, i) => (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0 border-t border-slate-100">
+                            {(() => {
+                              const cleanUshers = cleanAndSplitRosterNames(weeklyDuty.ushers);
+                              return cleanUshers.length > 0 ? (
+                                cleanUshers.map((name, i) => (
                                     <div key={i} className="flex items-center gap-2.5 py-1.5 border-b border-slate-100 group hover:bg-slate-50 transition-colors px-1">
-                                        <span className="text-[10px] font-black text-church-600">#</span>
+                                        <span className="text-[10px] font-black text-church-600 w-5 shrink-0">{i + 1}.</span>
                                         <span className="text-[12px] font-bold text-slate-700 truncate">{name}</span>
                                     </div>
                                 ))
-                            ) : (
+                              ) : (
                                 <p className="text-xs italic text-slate-400 py-2">-</p>
-                            )}
+                              );
+                            })()}
                         </div>
                     </div>
                 </div>
