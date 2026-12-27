@@ -4,17 +4,20 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import { WeeklyDuty } from '../types';
 import { getConstants } from '../constants';
-import { Loader, Save, ArrowLeft, Plus, Trash, GripVertical, Share2, Copy, Check, MessageCircle, Send, Bell, Archive, Clock, CheckCircle2 } from 'lucide-react';
+import { Loader, Save, ArrowLeft, Plus, Trash, GripVertical, Share2, Copy, Check, MessageCircle, Send, Bell, Archive, Clock, CheckCircle2, Calendar, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { findContactByName, getWhatsAppLink, generateReminderMessage, getReminderTemplate, sendTwilioMessage } from '../services/notificationService';
 import {
   archiveAndResetAllDutiesIfDue,
   archiveAndResetMonthlyDutiesIfDue,
   archiveAndResetWeeklyDutiesIfDue,
+  formatDefaultMonthTitle,
+  formatDefaultWeekRange,
   getLatestMonthlyCycle,
   getLatestSunday5pmCycle,
   hasMonthlyDutyContent,
   hasWeeklyDutyContent,
+  withAutoDutyTitles,
 } from '../utils/weeklyDutyRollover';
 
 const AdminDuties: React.FC = () => {
@@ -40,14 +43,18 @@ const AdminDuties: React.FC = () => {
   const fetchDuties = async () => {
     setLoading(true);
     if (!db || !db.collection) {
-        setDuties(getConstants('en').weeklyDuty);
+        setDuties(withAutoDutyTitles({
+          ...getConstants('en').weeklyDuty,
+          month: formatDefaultMonthTitle(),
+          weekRange: formatDefaultWeekRange(),
+        }));
         setLoading(false);
         return;
     }
     try {
       const { weekly, monthly, latestDuties } = await archiveAndResetAllDutiesIfDue(db);
       if (weekly.rolledOver || monthly.rolledOver) {
-        if (latestDuties) setDuties(latestDuties);
+        if (latestDuties) setDuties(withAutoDutyTitles(latestDuties));
         const messages: string[] = [];
         if (weekly.rolledOver) {
           messages.push(
@@ -69,20 +76,32 @@ const AdminDuties: React.FC = () => {
       }
 
       if (latestDuties) {
-        setDuties(latestDuties);
+        const normalized = withAutoDutyTitles(latestDuties);
+        if (normalized.weekRange !== latestDuties.weekRange || normalized.month !== latestDuties.month) {
+          await db.collection('weeklyDuties').doc('current').set(normalized, { merge: true });
+        }
+        setDuties(normalized);
         setLoading(false);
         return;
       }
 
       const doc = await db.collection('weeklyDuties').doc('current').get();
       if (doc.exists) {
-        setDuties(doc.data() as WeeklyDuty);
+        setDuties(withAutoDutyTitles(doc.data() as WeeklyDuty));
       } else {
-        setDuties(getConstants('en').weeklyDuty);
+        setDuties(withAutoDutyTitles({
+          ...getConstants('en').weeklyDuty,
+          month: formatDefaultMonthTitle(),
+          weekRange: formatDefaultWeekRange(),
+        }));
       }
     } catch (error) {
       console.error("Error fetching duties:", error);
-      setDuties(getConstants('en').weeklyDuty);
+      setDuties(withAutoDutyTitles({
+        ...getConstants('en').weeklyDuty,
+        month: formatDefaultMonthTitle(),
+        weekRange: formatDefaultWeekRange(),
+      }));
     }
     setLoading(false);
   };
@@ -136,14 +155,14 @@ const AdminDuties: React.FC = () => {
           const weeklyCycle = getLatestSunday5pmCycle();
           const monthlyCycle = getLatestMonthlyCycle();
           const nowIso = new Date().toISOString();
-          const payload: WeeklyDuty = {
+          const payload: WeeklyDuty = withAutoDutyTitles({
               ...duties,
               id: duties.id || 'current',
               lastCycleKey: weeklyCycle.cycleKey,
               updatedAt: nowIso,
               lastMonthlyCycleKey: monthlyCycle.monthKey,
               monthlyUpdatedAt: nowIso,
-          };
+          });
           await db.collection('weeklyDuties').doc('current').set(payload);
           setDuties(payload);
           setRolloverBanner('Duties saved. Weekly fields auto-archive & reset every Sunday at 5:00 PM IST; monthly Thawhlawm Chhiartute & Ushers auto-archive & reset on the 1st of every month.');
@@ -480,12 +499,75 @@ _Hriattirna: A chunga hming tarlante khan mawhphurhna theuh i hlen ang u._`;
                       <h3 className="text-lg font-bold text-slate-800 mb-4">General Information</h3>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           <div>
-                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Month (Monthly Roster)</label>
-                              <input className="w-full border p-3 rounded-lg" placeholder="e.g. December 2026" value={duties.month} onChange={e => handleFieldChange('month', e.target.value)} />
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Month Title (Monthly Duties)</label>
+                                  <div className="flex items-center gap-1.5">
+                                      <button
+                                          type="button"
+                                          onClick={() => handleFieldChange('month', formatDefaultMonthTitle())}
+                                          className="inline-flex items-center gap-1 text-[11px] font-bold text-church-700 bg-church-50 hover:bg-church-100 border border-church-200 px-2 py-1 rounded-md transition"
+                                          title="Fill current IST month"
+                                      >
+                                          <RefreshCw size={11} /> Current Month
+                                      </button>
+                                      <button
+                                          type="button"
+                                          onClick={() => {
+                                              const cycle = getLatestMonthlyCycle();
+                                              const nextMonthDate = new Date(cycle.nextCutoffUtcMs + 60 * 60 * 1000);
+                                              handleFieldChange('month', formatDefaultMonthTitle(nextMonthDate));
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-1 rounded-md transition"
+                                          title="Fill upcoming month"
+                                      >
+                                          <Calendar size={11} /> Next Month
+                                      </button>
+                                  </div>
+                              </div>
+                              <input
+                                  className="w-full border p-3 rounded-lg"
+                                  placeholder={`e.g. ${formatDefaultMonthTitle()}`}
+                                  value={duties.month}
+                                  onChange={e => handleFieldChange('month', e.target.value)}
+                              />
+                              <p className="text-[11px] text-slate-400 mt-1.5">
+                                  Auto-fills on the 1st of each month, or customize above and click Save.
+                              </p>
                           </div>
                           <div>
-                              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Week Range (Weekly Duties)</label>
-                              <input className="w-full border p-3 rounded-lg" placeholder="e.g. 07 - 13 December, 2026" value={duties.weekRange} onChange={e => handleFieldChange('weekRange', e.target.value)} />
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Week Title (Weekly Duties)</label>
+                                  <div className="flex items-center gap-1.5">
+                                      <button
+                                          type="button"
+                                          onClick={() => handleFieldChange('weekRange', formatDefaultWeekRange())}
+                                          className="inline-flex items-center gap-1 text-[11px] font-bold text-church-700 bg-church-50 hover:bg-church-100 border border-church-200 px-2 py-1 rounded-md transition"
+                                          title="Fill current duty week"
+                                      >
+                                          <RefreshCw size={11} /> Current Week
+                                      </button>
+                                      <button
+                                          type="button"
+                                          onClick={() => {
+                                              const nextWeekDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+                                              handleFieldChange('weekRange', formatDefaultWeekRange(nextWeekDate));
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-1 rounded-md transition"
+                                          title="Fill next duty week"
+                                      >
+                                          <Calendar size={11} /> Next Week
+                                      </button>
+                                  </div>
+                              </div>
+                              <input
+                                  className="w-full border p-3 rounded-lg"
+                                  placeholder={`e.g. ${formatDefaultWeekRange()}`}
+                                  value={duties.weekRange}
+                                  onChange={e => handleFieldChange('weekRange', e.target.value)}
+                              />
+                              <p className="text-[11px] text-slate-400 mt-1.5">
+                                  Auto-fills every Sunday after 5:00 PM IST, or customize above and click Save.
+                              </p>
                           </div>
                       </div>
                   </div>

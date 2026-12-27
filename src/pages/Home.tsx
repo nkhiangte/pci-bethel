@@ -12,14 +12,24 @@ import { ShareButton } from '../components/ShareButton';
 import { useWeeklyEvents, parseLocalDate, normalizeTitle, getMizoDayName, getHolidayType } from '../hooks/useWeeklyEvents';
 import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils/sanitizeReport';
 import { getPublicShareUrl, updateShareMetaTags, DEFAULT_CHURCH_LOGO } from '../utils/shareUtils';
-import { applyDutyRolloverViewGuard, getLatestMonthlyCycle, getLatestSunday5pmCycle } from '../utils/weeklyDutyRollover';
+import {
+  applyDutyRolloverViewGuard,
+  formatDefaultMonthTitle,
+  formatDefaultWeekRange,
+  getLatestMonthlyCycle,
+  getLatestSunday5pmCycle,
+} from '../utils/weeklyDutyRollover';
 
 const Home: React.FC = () => {
   const { language, t } = useLanguage();
   const { isAdmin } = useAuth();
   const { weeklyDuty: staticDuty, pastors: staticPastors, elders: staticElders, proPastors: staticProPastors } = getConstants(language);
   
-  const [weeklyDuty, setWeeklyDuty] = useState<WeeklyDuty>(staticDuty);
+  const [weeklyDuty, setWeeklyDuty] = useState<WeeklyDuty>(() => ({
+    ...staticDuty,
+    weekRange: formatDefaultWeekRange(),
+    month: formatDefaultMonthTitle(),
+  }));
   const [latestNews, setLatestNews] = useState<Announcement[]>([]);
   const [newsPage, setNewsPage] = useState(1);
   const [pastors, setPastors] = useState<Staff[]>([]);
@@ -76,7 +86,11 @@ const Home: React.FC = () => {
         setPastors(staticPastors);
         setProPastors(staticProPastors);
         setElders(staticElders);
-        setWeeklyDuty(staticDuty);
+        setWeeklyDuty({
+          ...staticDuty,
+          weekRange: formatDefaultWeekRange(),
+          month: formatDefaultMonthTitle(),
+        });
     }
   }, [staticPastors, staticProPastors, staticElders, staticDuty]);
 
@@ -478,11 +492,14 @@ const Home: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <Link to="/rawngbawltute" className="lg:col-span-8 bg-white border border-slate-200 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col group relative">
+            <Link to="/monthly-duties" className="lg:col-span-8 bg-white border border-slate-200 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col group relative">
                 <div className="bg-church-900 text-white p-6 flex items-center justify-between gap-3 border-b-2 border-church-400/60">
                     <div className="flex items-center gap-3">
-                        <ClipboardList size={22} className="text-church-300 group-hover:text-white transition-colors" />
-                        <h4 className="text-sm font-black uppercase tracking-[0.2em]">{t.home.ministersMonth}</h4>
+                        <ClipboardList size={22} className="text-church-300 group-hover:text-white transition-colors shrink-0" />
+                        <div>
+                            <h4 className="text-sm font-black uppercase tracking-[0.2em]">{t.home.ministersMonth}</h4>
+                            <p className="text-xs text-church-200 mt-0.5">{weeklyDuty.month || formatDefaultMonthTitle()}</p>
+                        </div>
                     </div>
                     <ArrowRight size={18} className="text-church-300 group-hover:translate-x-1 group-hover:text-white transition-all"/>
                 </div>
@@ -528,10 +545,16 @@ const Home: React.FC = () => {
                 </div>
             </Link>
 
-            <div className="lg:col-span-4 bg-white border border-slate-200 rounded-[2.5rem] shadow-sm overflow-hidden flex flex-col">
-                <div className="bg-slate-50 border-b border-slate-200 p-6 flex items-center gap-3">
-                    <Radio size={22} className="text-church-700" />
-                    <h4 className="text-sm font-black text-slate-800 uppercase tracking-[0.2em]">{t.home.ministersWeek}</h4>
+            <Link to="/weekly-duties" className="lg:col-span-4 bg-white border border-slate-200 rounded-[2.5rem] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col group relative">
+                <div className="bg-slate-50 border-b border-slate-200 p-6 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <Radio size={22} className="text-church-700 shrink-0" />
+                        <div>
+                            <h4 className="text-sm font-black text-slate-800 uppercase tracking-[0.2em]">{t.home.ministersWeek}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">{weeklyDuty.weekRange || formatDefaultWeekRange()}</p>
+                        </div>
+                    </div>
+                    <ArrowRight size={18} className="text-slate-400 group-hover:translate-x-1 group-hover:text-church-700 transition-all" />
                 </div>
                 <div className="p-8 space-y-6">
                     <div className="grid grid-cols-1 gap-y-6">
@@ -563,7 +586,7 @@ const Home: React.FC = () => {
                         </div>
                     </div>
                 </div>
-            </div>
+            </Link>
         </div>
       </section>
 

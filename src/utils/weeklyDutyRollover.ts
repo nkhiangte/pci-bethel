@@ -32,6 +32,14 @@ const MONTH_ABBR = [
   'jan', 'feb', 'mar', 'apr', 'may', 'jun',
   'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
 ];
+const TITLE_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const TITLE_MONTH_ABBR = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
@@ -119,6 +127,31 @@ export const getLatestMonthlyCycle = (now: Date = new Date()): MonthlyCycle => {
     nextCutoffDateStr,
     nextCutoffDisplay: formatIstDisplay(nextCutoffUtcMs),
   };
+};
+
+/**
+ * Formats the active Sunday-rollover duty week (Monday to Sunday) in IST, e.g. "Dec 28 - Jan 3".
+ */
+export const formatDefaultWeekRange = (now: Date = new Date()): string => {
+  const cycle = getLatestSunday5pmCycle(now);
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  const weekStartIst = new Date(cycle.cutoffUtcMs + oneDayMs + IST_OFFSET_MS);
+  const weekEndIst = new Date(cycle.cutoffUtcMs + 7 * oneDayMs + IST_OFFSET_MS);
+
+  const startMonth = TITLE_MONTH_ABBR[weekStartIst.getUTCMonth()];
+  const startDay = weekStartIst.getUTCDate();
+  const endMonth = TITLE_MONTH_ABBR[weekEndIst.getUTCMonth()];
+  const endDay = weekEndIst.getUTCDate();
+
+  return `${startMonth} ${startDay} - ${endMonth} ${endDay}`;
+};
+
+/**
+ * Formats the current calendar month name in IST, e.g. "December" or "January".
+ */
+export const formatDefaultMonthTitle = (now: Date = new Date()): string => {
+  const monthCycle = getLatestMonthlyCycle(now);
+  return TITLE_MONTH_NAMES[monthCycle.monthIndex];
 };
 
 /**
@@ -244,7 +277,6 @@ export const hasWeeklyDutyContent = (duty: Partial<WeeklyDuty> | null | undefine
   if (!duty) return false;
 
   const textFields = [
-    duty.weekRange,
     duty.zaiHruaitu,
     duty.hlaHriltu,
     duty.pianoTumtu,
@@ -288,7 +320,6 @@ export const hasWeeklyDutyContent = (duty: Partial<WeeklyDuty> | null | undefine
 
 export const hasMonthlyDutyContent = (duty: Partial<WeeklyDuty> | null | undefined): boolean => {
   if (!duty) return false;
-  if (typeof duty.month === 'string' && duty.month.trim().length > 0) return true;
   if (Array.isArray(duty.thawhlawmChiartute) && duty.thawhlawmChiartute.some((n) => n?.trim())) return true;
   if (Array.isArray(duty.ushers) && duty.ushers.some((n) => n?.trim())) return true;
   if (Array.isArray(duty.buhfaithamHralhtute) && duty.buhfaithamHralhtute.some((n) => n?.trim())) return true;
@@ -301,17 +332,18 @@ export const hasMonthlyDutyContent = (duty: Partial<WeeklyDuty> | null | undefin
  */
 export const createBlankWeeklyDuty = (
   duty: Partial<WeeklyDuty>,
-  cycleKey?: string
+  cycleKey?: string,
+  now: Date = new Date()
 ): WeeklyDuty => {
-  const activeCycle = cycleKey || getLatestSunday5pmCycle().cycleKey;
+  const activeCycle = cycleKey || getLatestSunday5pmCycle(now).cycleKey;
 
   return {
     id: duty.id || 'current',
-    month: duty.month || '',
+    month: duty.month?.trim() ? duty.month : formatDefaultMonthTitle(now),
     thawhlawmChiartute: Array.isArray(duty.thawhlawmChiartute) ? duty.thawhlawmChiartute : [],
     buhfaithamHralhtute: Array.isArray(duty.buhfaithamHralhtute) ? duty.buhfaithamHralhtute : [],
     ushers: Array.isArray(duty.ushers) ? duty.ushers : [],
-    weekRange: '',
+    weekRange: formatDefaultWeekRange(now),
     zaiHruaitu: '',
     pianoTumtu: '',
     hlaHriltu: '',
@@ -320,7 +352,7 @@ export const createBlankWeeklyDuty = (
     serviceTimes: duty.serviceTimes || {
       sundaySchool: '10:30 AM',
       morning: '01:30 PM',
-      evening: getDefaultEveningTime(),
+      evening: getDefaultEveningTime(now),
     },
     serviceTitles: duty.serviceTitles || {
       sundaySchool: 'Sunday School',
@@ -338,7 +370,7 @@ export const createBlankWeeklyDuty = (
     },
     lastCycleKey: activeCycle,
     lastArchivedCycleKey: duty.lastArchivedCycleKey,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now.toISOString(),
     lastMonthlyCycleKey: duty.lastMonthlyCycleKey,
     lastMonthlyArchivedCycleKey: duty.lastMonthlyArchivedCycleKey,
     monthlyUpdatedAt: duty.monthlyUpdatedAt,
@@ -346,22 +378,24 @@ export const createBlankWeeklyDuty = (
 };
 
 /**
- * Returns a copy of WeeklyDuty with monthly roster fields (month, Thawhlawm Chhiartute,
- * Ushers, Buhfaitham Hralhtute) cleared to blank for the new month, preserving weekly duties.
+ * Returns a copy of WeeklyDuty with monthly roster fields (Thawhlawm Chhiartute,
+ * Ushers, Buhfaitham Hralhtute) cleared to blank for the new month and month title auto-filled,
+ * preserving weekly duties.
  */
 export const createBlankMonthlyDuty = (
   duty: Partial<WeeklyDuty>,
-  monthKey?: string
+  monthKey?: string,
+  now: Date = new Date()
 ): WeeklyDuty => {
-  const activeMonth = monthKey || getLatestMonthlyCycle().monthKey;
+  const activeMonth = monthKey || getLatestMonthlyCycle(now).monthKey;
 
   return {
     id: duty.id || 'current',
-    month: '',
+    month: formatDefaultMonthTitle(now),
     thawhlawmChiartute: [],
     buhfaithamHralhtute: [],
     ushers: [],
-    weekRange: duty.weekRange || '',
+    weekRange: duty.weekRange?.trim() ? duty.weekRange : formatDefaultWeekRange(now),
     zaiHruaitu: duty.zaiHruaitu || '',
     pianoTumtu: duty.pianoTumtu || '',
     hlaHriltu: duty.hlaHriltu || '',
@@ -370,7 +404,7 @@ export const createBlankMonthlyDuty = (
     serviceTimes: duty.serviceTimes || {
       sundaySchool: '10:30 AM',
       morning: '01:30 PM',
-      evening: getDefaultEveningTime(),
+      evening: getDefaultEveningTime(now),
     },
     serviceTitles: duty.serviceTitles || {
       sundaySchool: 'Sunday School',
@@ -391,13 +425,25 @@ export const createBlankMonthlyDuty = (
     updatedAt: duty.updatedAt,
     lastMonthlyCycleKey: activeMonth,
     lastMonthlyArchivedCycleKey: duty.lastMonthlyArchivedCycleKey,
-    monthlyUpdatedAt: new Date().toISOString(),
+    monthlyUpdatedAt: now.toISOString(),
   };
 };
 
 /**
+ * Ensures weekRange and month titles are populated with the current cycle's labels if empty.
+ */
+export const withAutoDutyTitles = (
+  duty: WeeklyDuty,
+  now: Date = new Date()
+): WeeklyDuty => ({
+  ...duty,
+  weekRange: duty.weekRange?.trim() ? duty.weekRange : formatDefaultWeekRange(now),
+  month: duty.month?.trim() ? duty.month : formatDefaultMonthTitle(now),
+});
+
+/**
  * Public/UI guard: if weekly or monthly duties are confirmed expired past their cutoff,
- * immediately return blanked fields for display even before an admin persists the rollover.
+ * immediately return blanked fields with updated week/month titles for display even before an admin persists the rollover.
  */
 export const applyDutyRolloverViewGuard = (
   duty: WeeklyDuty,
@@ -405,12 +451,12 @@ export const applyDutyRolloverViewGuard = (
 ): WeeklyDuty => {
   let result = duty;
   if (isWeeklyDutyExpired(result, now, { strictOnly: true })) {
-    result = createBlankWeeklyDuty(result, getLatestSunday5pmCycle(now).cycleKey);
+    result = createBlankWeeklyDuty(result, getLatestSunday5pmCycle(now).cycleKey, now);
   }
   if (isMonthlyDutyExpired(result, now, { strictOnly: true })) {
-    result = createBlankMonthlyDuty(result, getLatestMonthlyCycle(now).monthKey);
+    result = createBlankMonthlyDuty(result, getLatestMonthlyCycle(now).monthKey, now);
   }
-  return result;
+  return withAutoDutyTitles(result, now);
 };
 
 // Backwards-compatible alias

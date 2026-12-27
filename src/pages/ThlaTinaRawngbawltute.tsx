@@ -1,26 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../services/firebase';
 import { WeeklyDuty } from '../types';
-import { ChevronLeft, Users, UserCircle, ClipboardList } from 'lucide-react';
+import { ChevronLeft, Users, UserCircle, ClipboardList, Calendar, Edit, Archive, ArrowRight, Check, X, RefreshCw, Loader } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import { getConstants } from '../constants';
-import { applyDutyRolloverViewGuard, getLatestMonthlyCycle } from '../utils/weeklyDutyRollover';
+import {
+  applyDutyRolloverViewGuard,
+  formatDefaultMonthTitle,
+  formatDefaultWeekRange,
+  getLatestMonthlyCycle,
+} from '../utils/weeklyDutyRollover';
 
 const ThlaTinaRawngbawltute: React.FC = () => {
-  const { language } = useLanguage();
-  const { t, weeklyDuty: staticDuty } = getConstants(language);
+  const { language, t } = useLanguage();
+  const { isAdmin } = useAuth();
+  const { weeklyDuty: staticDuty } = getConstants(language);
   const navigate = useNavigate();
 
-  const [weeklyDuty, setWeeklyDuty] = useState<WeeklyDuty>(staticDuty);
+  const [weeklyDuty, setWeeklyDuty] = useState<WeeklyDuty>(() => ({
+    ...staticDuty,
+    month: formatDefaultMonthTitle(),
+    weekRange: formatDefaultWeekRange(),
+  }));
   const [loading, setLoading] = useState(true);
+  const [editingMonthTitle, setEditingMonthTitle] = useState(false);
+  const [monthTitleDraft, setMonthTitleDraft] = useState('');
+  const [savingTitle, setSavingTitle] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    const fallbackDuty: WeeklyDuty = {
+      ...staticDuty,
+      month: formatDefaultMonthTitle(),
+      weekRange: formatDefaultWeekRange(),
+    };
     const fetchData = async () => {
       setLoading(true);
       if (!db || !db.collection) {
-        setWeeklyDuty(staticDuty);
+        setWeeklyDuty(fallbackDuty);
         setLoading(false);
         return;
       }
@@ -29,11 +49,11 @@ const ThlaTinaRawngbawltute: React.FC = () => {
         if (dutyDoc.exists) {
           setWeeklyDuty(applyDutyRolloverViewGuard(dutyDoc.data() as WeeklyDuty));
         } else {
-          setWeeklyDuty(staticDuty);
+          setWeeklyDuty(fallbackDuty);
         }
       } catch (err) {
         console.error("Failed to fetch duties", err);
-        setWeeklyDuty(staticDuty);
+        setWeeklyDuty(fallbackDuty);
       }
       setLoading(false);
     };
@@ -58,6 +78,43 @@ const ThlaTinaRawngbawltute: React.FC = () => {
     };
   }, []);
 
+  const startEditingMonthTitle = () => {
+    setMonthTitleDraft(weeklyDuty.month || formatDefaultMonthTitle());
+    setTitleError(null);
+    setEditingMonthTitle(true);
+  };
+
+  const handleSaveMonthTitle = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = monthTitleDraft.trim() || formatDefaultMonthTitle();
+    const updatedDuty: WeeklyDuty = {
+      ...weeklyDuty,
+      id: weeklyDuty.id || 'current',
+      month: trimmed,
+      lastMonthlyCycleKey: weeklyDuty.lastMonthlyCycleKey || getLatestMonthlyCycle().monthKey,
+      monthlyUpdatedAt: new Date().toISOString(),
+    };
+
+    if (!db || !db.collection) {
+      setWeeklyDuty(updatedDuty);
+      setEditingMonthTitle(false);
+      return;
+    }
+
+    setSavingTitle(true);
+    setTitleError(null);
+    try {
+      await db.collection('weeklyDuties').doc('current').set(updatedDuty, { merge: true });
+      setWeeklyDuty(updatedDuty);
+      setEditingMonthTitle(false);
+    } catch (err: any) {
+      console.error('Failed to update month title:', err);
+      setTitleError(err?.message || 'Failed to save month title.');
+    } finally {
+      setSavingTitle(false);
+    }
+  };
+
   if (loading) {
      return (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -71,21 +128,118 @@ const ThlaTinaRawngbawltute: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
-        <button
-          onClick={() => navigate(-1)}
-          className="group mb-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-church-600 transition-colors"
-        >
-          <ChevronLeft size={16} className="transition-transform group-hover:-translate-x-1" />
-          Back
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-church-600 transition-colors"
+          >
+            <ChevronLeft size={16} className="transition-transform group-hover:-translate-x-1" />
+            Back
+          </button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/weekly-duties"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-church-700 hover:text-church-900 bg-white border border-slate-200 hover:border-church-300 px-3.5 py-2 rounded-lg transition shadow-xs"
+            >
+              <span>Weekly Duties</span>
+              <ArrowRight size={14} />
+            </Link>
+            <Link
+              to="/archives?category=Monthly%20Duty"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-3.5 py-2 rounded-lg transition shadow-xs"
+            >
+              <Archive size={14} />
+              <span>Archives</span>
+            </Link>
+            {isAdmin && (
+              <Link
+                to="/admin/duties"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-church-600 hover:bg-church-700 px-3.5 py-2 rounded-lg transition shadow-xs"
+              >
+                <Edit size={14} />
+                <span>Manage Duties</span>
+              </Link>
+            )}
+          </div>
+        </div>
 
         <div className="bg-white border border-slate-200 rounded-[2.5rem] shadow-sm overflow-hidden flex flex-col">
             <div className="bg-church-900 text-white p-6 sm:p-8 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                    <ClipboardList size={28} className="text-church-400" />
-                    <div>
-                        <h4 className="text-lg sm:text-xl font-black uppercase tracking-[0.2em]">{t.home.ministersMonth}</h4>
-                        <p className="text-church-200 text-sm mt-1">{weeklyDuty.month}</p>
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <ClipboardList size={28} className="text-church-300 shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                        <h1 className="text-lg sm:text-xl font-black uppercase tracking-[0.2em]">{t.home.ministersMonth}</h1>
+                        {editingMonthTitle && isAdmin ? (
+                          <form onSubmit={handleSaveMonthTitle} className="mt-3 space-y-2 max-w-xl">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={monthTitleDraft}
+                                onChange={(e) => setMonthTitleDraft(e.target.value)}
+                                placeholder={`e.g. ${formatDefaultMonthTitle()}`}
+                                className="flex-1 min-w-[180px] bg-white text-slate-900 text-sm font-semibold px-3 py-2 rounded-lg border border-church-300 focus:outline-none focus:ring-2 focus:ring-church-400"
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setMonthTitleDraft(formatDefaultMonthTitle())}
+                                className="inline-flex items-center gap-1 text-xs font-bold bg-church-800 hover:bg-church-700 text-church-100 px-2.5 py-2 rounded-lg border border-church-700 transition"
+                                title="Use current month"
+                              >
+                                <RefreshCw size={13} /> Current
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const cycle = getLatestMonthlyCycle();
+                                  const nextMonthDate = new Date(cycle.nextCutoffUtcMs + 60 * 60 * 1000);
+                                  setMonthTitleDraft(formatDefaultMonthTitle(nextMonthDate));
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-bold bg-church-800 hover:bg-church-700 text-church-100 px-2.5 py-2 rounded-lg border border-church-700 transition"
+                                title="Use next month"
+                              >
+                                Next
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={savingTitle}
+                                className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg transition disabled:opacity-50"
+                              >
+                                {savingTitle ? <Loader size={13} className="animate-spin" /> : <Check size={13} />}
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMonthTitle(false);
+                                  setTitleError(null);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-bold bg-church-800 hover:bg-church-700 text-slate-200 px-2.5 py-2 rounded-lg transition"
+                              >
+                                <X size={13} /> Cancel
+                              </button>
+                            </div>
+                            {titleError && <p className="text-xs text-rose-300 font-medium">{titleError}</p>}
+                          </form>
+                        ) : (
+                          <div className="mt-1 flex flex-wrap items-center gap-3">
+                            <p className="text-church-200 text-sm flex items-center gap-2">
+                              <Calendar size={14} className="shrink-0" />
+                              <span>{weeklyDuty.month || formatDefaultMonthTitle()}</span>
+                            </p>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={startEditingMonthTitle}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-church-200 hover:text-white bg-church-800/80 hover:bg-church-700 px-2.5 py-1 rounded-md border border-church-700 transition"
+                              >
+                                <Edit size={12} /> Edit Month Title
+                              </button>
+                            )}
+                          </div>
+                        )}
                     </div>
                 </div>
             </div>

@@ -67,6 +67,8 @@ const Navbar: React.FC = () => {
       children: [
         { name: 'Hriattirna', path: '/announcements' },
         { name: 'Calendar', path: '/calendar' },
+        { name: 'Weekly Duties', path: '/weekly-duties' },
+        { name: 'Monthly Duties', path: '/monthly-duties' },
         { name: 'Inkhawm Chanvo', path: '/inkhawm-chanvo' },
       ]
     },

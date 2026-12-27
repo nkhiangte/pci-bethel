@@ -68,6 +68,7 @@ import Directory from './pages/Directory';
 import Bethel from './pages/Bethel';
 import Privacy from './pages/Privacy';
 import ThlaTinaRawngbawltute from './pages/ThlaTinaRawngbawltute';
+import WeeklyDuties from './pages/WeeklyDuties';
 import Library from './pages/Library';
 import { requestAppStartupPermissions } from './services/appPermissions';
 
@@ -190,7 +191,9 @@ const AppContent: React.FC = () => {
           <Route path="/bethel" element={<Bethel />} />
           <Route path="/library" element={<Library />} />
           <Route path="/privacy" element={<Privacy />} />
-          <Route path="/rawngbawltute" element={<ThlaTinaRawngbawltute />} />
+          <Route path="/weekly-duties" element={<WeeklyDuties />} />
+          <Route path="/monthly-duties" element={<ThlaTinaRawngbawltute />} />
+          <Route path="/rawngbawltute" element={<Navigate to="/monthly-duties" replace />} />
         </Routes>
       </main>
       <AppUpdateChecker />
