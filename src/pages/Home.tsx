@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getConstants } from '../constants';
 import { WeeklyDuty, Announcement, Staff } from '../types';
 import { db, handleFirestoreError, OperationType } from '../services/firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { ClipboardList, Users, UserCircle, Radio, Music, ArrowRight, Calendar, Clock, ChevronRight, Edit, Plus, X, BookOpen, Quote, ShieldCheck, Phone, MessageCircle, Loader } from 'lucide-react';
+import { ClipboardList, Users, UserCircle, Radio, Music, ArrowRight, Calendar, Clock, ChevronRight, Edit, Plus, X, BookOpen, Quote, ShieldCheck, Phone, MessageCircle, Loader, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StaffEditModal from '../components/StaffEditModal';
 import SundaySchoolReportWidget from '../components/SundaySchoolReportWidget';
@@ -32,6 +32,7 @@ const Home: React.FC = () => {
     month: formatDefaultMonthTitle(),
   }));
   const [latestNews, setLatestNews] = useState<Announcement[]>([]);
+  const [newsSearch, setNewsSearch] = useState('');
   const [newsPage, setNewsPage] = useState(1);
   const [pastors, setPastors] = useState<Staff[]>([]);
   const [proPastors, setProPastors] = useState<Staff[]>([]);
@@ -213,9 +214,34 @@ const Home: React.FC = () => {
     return sentences.slice(0, 3).join('').trim() + '...';
   };
 
+  const filteredNews = useMemo(() => {
+    const terms = newsSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return latestNews;
+    return latestNews.filter((item) => {
+      const plainContent = (item.content || '')
+        .replace(/<[^>]*>?/gm, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\s+/g, ' ');
+      const searchable = [
+        item.title || '',
+        item.category || '',
+        item.date || '',
+        plainContent,
+        ...(item.imageCaptions || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return terms.every((term) => searchable.includes(term));
+    });
+  }, [latestNews, newsSearch]);
+
+  useEffect(() => {
+    setNewsPage(1);
+  }, [newsSearch]);
+
   const newsPerPage = 3;
-  const totalNewsPages = Math.ceil(latestNews.length / newsPerPage);
-  const paginatedNews = latestNews.slice((newsPage - 1) * newsPerPage, newsPage * newsPerPage);
+  const totalNewsPages = Math.ceil(filteredNews.length / newsPerPage);
+  const paginatedNews = filteredNews.slice((newsPage - 1) * newsPerPage, newsPage * newsPerPage);
 
   const getVisiblePageNumbers = (current: number, total: number, maxToShow = 10) => {
     if (total <= maxToShow) {
@@ -260,6 +286,45 @@ const Home: React.FC = () => {
         
         {latestNews.length > 0 ? (
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div className="mb-5">
+                  <div className="relative">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={17} />
+                    <input
+                      type="text"
+                      value={newsSearch}
+                      onChange={(e) => setNewsSearch(e.target.value)}
+                      placeholder={t.announcements.searchPlaceholder}
+                      aria-label={t.announcements.searchPlaceholder}
+                      className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-church-500 focus:border-church-500 transition"
+                    />
+                    {newsSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setNewsSearch('')}
+                        aria-label={t.announcements.clearSearch}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded-md transition"
+                      >
+                        <X size={16} />
+                      </button>
+                    )}
+                  </div>
+                  {newsSearch.trim() !== '' && (
+                    <div className="flex items-center justify-between text-xs text-slate-500 mt-2 px-1">
+                      <span className="tabular-nums">
+                        {filteredNews.length} {t.announcements.resultsCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNewsSearch('')}
+                        className="font-semibold text-church-600 hover:text-church-700 hover:underline transition"
+                      >
+                        {t.announcements.clearSearch}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {paginatedNews.length > 0 ? (
                 <div className="flex flex-col gap-6">
                     {paginatedNews.map((item, index) => (
                         <div key={`${item.id}-${index}`} className="relative group/card">
@@ -316,6 +381,19 @@ const Home: React.FC = () => {
                         </div>
                     ))}
                 </div>
+                ) : (
+                  <div className="text-center py-10 px-4">
+                    <Search className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                    <p className="text-slate-600 font-medium text-sm">{t.announcements.noSearchResults}</p>
+                    <button
+                      type="button"
+                      onClick={() => setNewsSearch('')}
+                      className="mt-3 px-4 py-1.5 text-xs font-semibold text-church-600 bg-church-50 hover:bg-church-100 rounded-lg transition"
+                    >
+                      {t.announcements.clearSearch}
+                    </button>
+                  </div>
+                )}
                 
                 {/* Pagination Controls */}
                 {totalNewsPages > 1 && (

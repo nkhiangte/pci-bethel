@@ -162,6 +162,11 @@ export const translations = {
     announcements: {
       title: 'Announcements',
       postAnnouncement: 'Post Announcement',
+      searchPlaceholder: 'Search news articles by title, keyword, or date...',
+      allCategories: 'All Categories',
+      noSearchResults: 'No matching news articles found.',
+      clearSearch: 'Clear search',
+      resultsCount: 'article(s) found',
       categories: {
         general: 'General',
         sunna: 'Sunna',
@@ -689,6 +694,11 @@ export const translations = {
     announcements: {
       title: 'Thupuan',
       postAnnouncement: 'Thupuan Thar Dahna',
+      searchPlaceholder: 'Chanchin thar leh thupuan zawnna...',
+      allCategories: 'Category Zawng Zawng',
+      noSearchResults: 'I zawn ang chanchin thar hmuh tur a awm lo.',
+      clearSearch: 'Zawnna tihfaina',
+      resultsCount: 'hmuh a ni',
       categories: {
         general: 'General',
         sunna: 'Sunna',

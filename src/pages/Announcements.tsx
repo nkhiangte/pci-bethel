@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -12,7 +12,7 @@ import { sanitizeSundaySchoolReportHtml, getAnnouncementSnippet } from '../utils
 import { ShareButton } from '../components/ShareButton';
 import { getPublicShareUrl, updateShareMetaTags, extractFirstImage, extractAtLeastTwoSentences, DEFAULT_CHURCH_LOGO } from '../utils/shareUtils';
 import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
-import { Bell, Plus, Edit, Trash, X, Save, Loader, AlertCircle, Image as ImageIcon, Upload, Trash2, ZoomIn, Type, Play, Youtube, PlusCircle, ArrowRight } from 'lucide-react';
+import { Bell, Plus, Edit, Trash, X, Save, Loader, AlertCircle, Image as ImageIcon, Upload, Trash2, ZoomIn, Type, Play, Youtube, PlusCircle, ArrowRight, Search } from 'lucide-react';
 
 const quillModules = {
   toolbar: [
@@ -48,6 +48,8 @@ const Announcements: React.FC = () => {
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [newsPage, setNewsPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [categories, setCategories] = useState<string[]>(['General', 'Sunna']);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
@@ -324,9 +326,53 @@ const Announcements: React.FC = () => {
     return sentences.slice(0, 3).join('').trim() + '...';
   };
 
+  const filterCategories = useMemo(() => {
+    const combined = Array.from(
+      new Set([
+        ...categories,
+        ...announcements.map((a) => a.category).filter(Boolean),
+      ])
+    );
+    return combined.sort((a, b) => {
+      if (a === 'General') return -1;
+      if (b === 'General') return 1;
+      if (a === 'Sunna') return -1;
+      if (b === 'Sunna') return 1;
+      return a.localeCompare(b);
+    });
+  }, [categories, announcements]);
+
+  const filteredAnnouncements = useMemo(() => {
+    const terms = searchTerm.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return announcements.filter((item) => {
+      if (selectedCategory !== 'All' && item.category !== selectedCategory) {
+        return false;
+      }
+      if (terms.length === 0) return true;
+      const plainContent = (item.content || '')
+        .replace(/<[^>]*>?/gm, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\s+/g, ' ');
+      const searchable = [
+        item.title || '',
+        item.category || '',
+        item.date || '',
+        plainContent,
+        ...(item.imageCaptions || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return terms.every((term) => searchable.includes(term));
+    });
+  }, [announcements, searchTerm, selectedCategory]);
+
+  useEffect(() => {
+    setNewsPage(1);
+  }, [searchTerm, selectedCategory]);
+
   const newsPerPage = 10;
-  const totalNewsPages = Math.ceil(announcements.length / newsPerPage);
-  const paginatedAnnouncements = announcements.slice((newsPage - 1) * newsPerPage, newsPage * newsPerPage);
+  const totalNewsPages = Math.ceil(filteredAnnouncements.length / newsPerPage);
+  const paginatedAnnouncements = filteredAnnouncements.slice((newsPage - 1) * newsPerPage, newsPage * newsPerPage);
 
   const getVisiblePageNumbers = (current: number, total: number, maxToShow = 10) => {
     if (total <= maxToShow) {
@@ -345,23 +391,101 @@ const Announcements: React.FC = () => {
     return pages;
   };
 
+  const hasActiveFilter = searchTerm.trim() !== '' || selectedCategory !== 'All';
+
   return (
     <div className="py-12 bg-slate-50 min-h-screen">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
             <h1 className="text-4xl font-serif font-bold text-church-900">{t.announcements.title}</h1>
             {isAdmin && (
                 <button 
                     onClick={handleAddNew}
-                    className="flex items-center px-4 py-2 bg-church-600 text-white rounded-lg hover:bg-church-700 transition shadow-sm font-bold"
+                    className="flex items-center px-4 py-2 bg-church-600 text-white rounded-lg hover:bg-church-700 transition shadow-sm font-bold whitespace-nowrap"
                 >
                     <Plus size={18} className="mr-2" /> {t.announcements.postAnnouncement}
                 </button>
             )}
         </div>
 
+        {/* Search & Category Filter Toolbar */}
+        <div className="mb-8 space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={t.announcements.searchPlaceholder}
+                aria-label={t.announcements.searchPlaceholder}
+                className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 shadow-sm outline-none focus:ring-2 focus:ring-church-500 focus:border-church-500 transition"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  aria-label={t.announcements.clearSearch}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded-md transition"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              aria-label={t.announcements.form.category}
+              className="sm:w-56 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-church-500 focus:border-church-500 transition"
+            >
+              <option value="All">{t.announcements.allCategories}</option>
+              {filterCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === 'General' ? t.announcements.categories.general :
+                   cat === 'Sunna' ? t.announcements.categories.sunna :
+                   cat}
+                </option>
+              ))}
+            </select>
+          </div>
+          {hasActiveFilter && !loading && (
+            <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+              <span className="tabular-nums">
+                {filteredAnnouncements.length} {t.announcements.resultsCount}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedCategory('All');
+                }}
+                className="font-semibold text-church-600 hover:text-church-700 hover:underline transition"
+              >
+                {t.announcements.clearSearch}
+              </button>
+            </div>
+          )}
+        </div>
+
         {loading ? (
            <div className="flex justify-center py-12"><Loader className="animate-spin text-church-500" /></div>
+        ) : filteredAnnouncements.length === 0 ? (
+            <div className="text-center py-16 px-6 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                <Search className="w-10 h-10 mx-auto mb-3 text-slate-300" />
+                <p className="text-slate-700 font-semibold">{t.announcements.noSearchResults}</p>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setSelectedCategory('All');
+                    }}
+                    className="mt-4 px-4 py-2 text-sm font-semibold text-church-600 bg-church-50 hover:bg-church-100 rounded-lg transition"
+                  >
+                    {t.announcements.clearSearch}
+                  </button>
+                )}
+            </div>
         ) : (
             <div className="space-y-12">
             {paginatedAnnouncements.map((item) => {
