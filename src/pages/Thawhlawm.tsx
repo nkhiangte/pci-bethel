@@ -5,7 +5,7 @@ import { Heart, Globe, Coffee, Home, Users, ArrowLeft, Calendar, User, MapPin, D
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../services/firebase';
 import * as XLSX from 'xlsx';
-import { PathianRamModal } from '../components/PathianRamModal';
+import { PATHIAN_RAM_WEB_URL } from '../utils/pathianRamLauncher';
 import { uploadImageToFirebaseStorage } from '../utils/imageUtils';
 
 const CATEGORIES = [
@@ -60,7 +60,6 @@ const Thawhlawm: React.FC = () => {
 
   // Admin Management State
   const [isManageModalOpen, setIsManageModalOpen] = useState(false);
-  const [pathianRamModalOpen, setPathianRamModalOpen] = useState(false);
   const [manageBial, setManageBial] = useState(BIAL_OPTIONS[0]);
   const [manageNamesText, setManageNamesText] = useState('');
   const [savingFamilies, setSavingFamilies] = useState(false);
@@ -322,10 +321,11 @@ const Thawhlawm: React.FC = () => {
         {!activeCategory ? (
           /* Landing View: Categories */
           <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* Dedicated Finance Committee PTR Tithe Calculator Portal Banner */}
-            <button
-              type="button"
-              onClick={() => setPathianRamModalOpen(true)}
+            {/* Dedicated Finance Committee Pathian Ram Portal Banner */}
+            <a
+              href={PATHIAN_RAM_WEB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-full bg-gradient-to-r from-amber-600 via-amber-700 to-church-900 p-5 rounded-2xl shadow-md border border-amber-400/40 text-left text-white group flex items-center justify-between hover:shadow-xl transition-all duration-300"
             >
               <div className="flex items-center space-x-4">
@@ -333,23 +333,18 @@ const Thawhlawm: React.FC = () => {
                   <Calculator size={26} />
                 </div>
                 <div>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-lg font-bold text-white group-hover:text-amber-200 transition-colors">
-                      Pathian Ram (PTR) Tithe Calculator
-                    </h3>
-                    <span className="px-2 py-0.5 bg-amber-400 text-amber-950 font-black text-[10px] rounded-full uppercase tracking-wider">
-                      Finance Portal
-                    </span>
-                  </div>
+                  <h3 className="text-lg font-bold text-white group-hover:text-amber-200 transition-colors">
+                    Pathian Ram (for finance committee only)
+                  </h3>
                   <p className="text-xs text-amber-100/90 mt-0.5">
-                    Finance Committee tithe calculation app (Web portal & Android Play Store App).
+                    Finance Committee portal (ptr.cpibethel.com)
                   </p>
                 </div>
               </div>
               <div className="text-amber-200 group-hover:translate-x-1 transition-transform">
                 <ExternalLink size={20} />
               </div>
-            </button>
+            </a>
 
             <div className="grid grid-cols-1 gap-4">
               {CATEGORIES.map((cat) => (
@@ -726,11 +721,6 @@ const Thawhlawm: React.FC = () => {
           </div>
       )}
 
-      {/* Pathian Ram Launcher Modal */}
-      <PathianRamModal 
-        isOpen={pathianRamModalOpen} 
-        onClose={() => setPathianRamModalOpen(false)} 
-      />
     </div>
   );
 };

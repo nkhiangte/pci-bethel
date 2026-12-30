@@ -5,13 +5,12 @@ import { Menu, X, User, LogOut, ChevronDown, ChevronUp, Shield, ExternalLink, Ca
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { auth } from '../services/firebase';
-import { PathianRamModal } from './PathianRamModal';
+import { PATHIAN_RAM_WEB_URL } from '../utils/pathianRamLauncher';
 import { SantaHat, isChristmasSeasonActive } from './ChristmasTheme';
 
 const Navbar: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState<string[]>([]);
-  const [pathianRamModalOpen, setPathianRamModalOpen] = useState(false);
   const location = useLocation();
   const { t } = useLanguage();
   const { currentUser, userProfile, isAdmin } = useAuth();
@@ -58,7 +57,7 @@ const Navbar: React.FC = () => {
             { name: 'Beginner', path: '/sundayschool/beginner' },
           ]
         },
-        { name: 'Pathian Ram', path: '#', isPathianRam: true },
+        { name: 'Pathian Ram (for finance committee only)', path: PATHIAN_RAM_WEB_URL, isPathianRam: true },
       ]
     },
     { 
@@ -152,7 +151,7 @@ const Navbar: React.FC = () => {
                       
                       {/* Dropdown Menu with Gap Bridge (pt-2 instead of mt-2) */}
                       <div 
-                        className="absolute left-0 top-full pt-2 w-64 hidden group-hover:block animate-in fade-in slide-in-from-top-1 duration-200 z-40"
+                        className="absolute left-0 top-full pt-2 w-72 hidden group-hover:block animate-in fade-in slide-in-from-top-1 duration-200 z-40"
                         onMouseLeave={() => setOpenDesktopSubmenu(null)}
                       >
                         <div className="rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none py-1 overflow-hidden">
@@ -194,15 +193,22 @@ const Navbar: React.FC = () => {
                                 )}
                               </div>
                             ) : child.isPathianRam ? (
-                              <button
+                              <a
                                 key={child.name}
-                                type="button"
-                                onClick={() => setPathianRamModalOpen(true)}
-                                className="w-full text-left px-4 py-2 text-sm text-amber-700 hover:bg-slate-100 flex items-center space-x-2 font-medium"
+                                href={PATHIAN_RAM_WEB_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full text-left px-4 py-2 text-sm text-amber-700 hover:bg-slate-100 flex items-center justify-between gap-2 font-medium"
                               >
-                                <Calculator size={14} />
-                                <span>{child.name}</span>
-                              </button>
+                                <span className="flex items-start space-x-2">
+                                  <Calculator size={14} className="mt-0.5 shrink-0" />
+                                  <span>
+                                    <span className="block leading-snug">Pathian Ram</span>
+                                    <span className="block text-[11px] font-normal text-amber-600/90">(for finance committee only)</span>
+                                  </span>
+                                </span>
+                                <ExternalLink size={13} className="shrink-0 opacity-70" />
+                              </a>
                             ) : child.isSignIn && currentUser ? null : (
                               <Link
                                 key={child.name}
@@ -221,14 +227,15 @@ const Navbar: React.FC = () => {
                       </div>
                     </>
                   ) : link.isPathianRam ? (
-                    <button
-                      type="button"
-                      onClick={() => setPathianRamModalOpen(true)}
+                    <a
+                      href={PATHIAN_RAM_WEB_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200 text-amber-300 hover:bg-church-800 hover:text-amber-200 flex items-center space-x-1"
                     >
                       <Calculator size={14} className="mr-1 text-amber-400" />
                       <span>{link.name}</span>
-                    </button>
+                    </a>
                   ) : (
                     <Link
                       to={link.path}
@@ -344,17 +351,23 @@ const Navbar: React.FC = () => {
                                 )}
                               </>
                             ) : child.isPathianRam ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsOpen(false);
-                                  setPathianRamModalOpen(true);
-                                }}
-                                className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-amber-300 hover:bg-church-800 flex items-center space-x-2"
+                              <a
+                                key={child.name}
+                                href={PATHIAN_RAM_WEB_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => setIsOpen(false)}
+                                className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-amber-300 hover:bg-church-800 flex items-center justify-between gap-2"
                               >
-                                <Calculator size={14} className="text-amber-400" />
-                                <span>{child.name}</span>
-                              </button>
+                                <span className="flex items-start space-x-2">
+                                  <Calculator size={14} className="text-amber-400 mt-0.5 shrink-0" />
+                                  <span>
+                                    <span className="block">Pathian Ram</span>
+                                    <span className="block text-[11px] font-normal text-amber-200/80">(for finance committee only)</span>
+                                  </span>
+                                </span>
+                                <ExternalLink size={13} className="shrink-0 opacity-75" />
+                              </a>
                             ) : child.isSignIn && currentUser ? null : (
                               <Link
                                 key={child.name}
@@ -375,22 +388,19 @@ const Navbar: React.FC = () => {
                     )}
                   </>
                 ) : link.isPathianRam ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false);
-                      setPathianRamModalOpen(true);
-                    }}
+                  <a
+                    href={PATHIAN_RAM_WEB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsOpen(false)}
                     className="w-full text-left px-3 py-2 rounded-md text-base font-medium text-amber-300 hover:bg-church-800 hover:text-amber-200 flex items-center justify-between"
                   >
                     <span className="flex items-center space-x-2">
                       <Calculator size={18} className="text-amber-400" />
                       <span>{link.name}</span>
                     </span>
-                    <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-bold border border-amber-500/30">
-                      Tithe Portal
-                    </span>
-                  </button>
+                    <ExternalLink size={14} />
+                  </a>
                 ) : (
                   <Link
                     to={link.path}
@@ -433,11 +443,6 @@ const Navbar: React.FC = () => {
         </div>
       )}
 
-      {/* Pathian Ram Launcher Modal */}
-      <PathianRamModal 
-        isOpen={pathianRamModalOpen} 
-        onClose={() => setPathianRamModalOpen(false)} 
-      />
       <div className="h-[2px] w-full gold-lustre-bar" />
     </nav>
   );

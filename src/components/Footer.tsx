@@ -8,6 +8,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { auth, db } from '../services/firebase';
 import { isChristmasSeasonActive } from './ChristmasTheme';
+import { PATHIAN_RAM_WEB_URL } from '../utils/pathianRamLauncher';
 
 const INITIAL_CONTACT_DATA = {
   addressLine1: "Bethel Veng, Champhai",
@@ -79,20 +80,14 @@ const Footer: React.FC = () => {
               <li><a href="#/about" className="hover:text-white">{t.nav.about}</a></li>
               <li><a href="#/contact" className="hover:text-white">{t.nav.contact}</a></li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-                    if (isMobile) {
-                      window.open('https://play.google.com/store/apps/details?id=com.champhaibethel.app', '_blank', 'noopener,noreferrer');
-                    } else {
-                      window.open('https://bethelptr.vercel.app', '_blank', 'noopener,noreferrer');
-                    }
-                  }}
-                  className="text-amber-300 hover:text-amber-200 transition flex items-center space-x-1"
+                <a
+                  href={PATHIAN_RAM_WEB_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-amber-300 hover:text-amber-200 transition inline-flex items-center space-x-1"
                 >
-                  <span>Pathian Ram (Tithe Calculator)</span>
-                </button>
+                  <span>Pathian Ram (for finance committee only)</span>
+                </a>
               </li>
             </ul>
           </div>

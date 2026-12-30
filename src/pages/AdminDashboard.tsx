@@ -5,12 +5,11 @@ import { Navigate, Link } from 'react-router-dom';
 import { Calendar, Bell, Upload, Image, FileText, CheckCircle, Shield, Users, ClipboardList, UserCog, Settings, RefreshCw, HeartHandshake, Radio, Send, BookOpen, Calculator, ExternalLink, Smartphone } from 'lucide-react';
 import { db } from '../services/firebase';
 import firebase from 'firebase/compat/app';
-import { PathianRamModal } from '../components/PathianRamModal';
+import { PATHIAN_RAM_WEB_URL } from '../utils/pathianRamLauncher';
 
 const AdminDashboard: React.FC = () => {
   const { isAdmin, currentUser } = useAuth();
   const [maintenanceLoading, setMaintenanceLoading] = useState(false);
-  const [pathianRamModalOpen, setPathianRamModalOpen] = useState(false);
   
   // Notification State
   const [notifTitle, setNotifTitle] = useState('');
@@ -30,7 +29,7 @@ const AdminDashboard: React.FC = () => {
   );
 
   const adminActions = [
-      { title: 'Pathian Ram / PTR Tithe Portal', icon: Calculator, isCustomAction: true, color: 'bg-amber-600', desc: 'Finance Committee Tithe Calculator (Web & Android App).' },
+      { title: 'Pathian Ram (for finance committee only)', icon: Calculator, externalUrl: PATHIAN_RAM_WEB_URL, color: 'bg-amber-600', desc: 'Finance Committee portal (ptr.cpibethel.com).' },
       { title: 'Church Library System', icon: BookOpen, link: '/library', color: 'bg-church-800', desc: 'QR Scanner, Issue & Return, Excel Book Import & Catalog.' },
       { title: 'Manage Contributions', icon: HeartHandshake, link: '/admin/thawhlawm', color: 'bg-emerald-600', desc: 'Verify and track Thawhlawm payments.' },
       { title: 'App Update Settings', icon: Smartphone, link: '/admin/settings#app-update', color: 'bg-teal-600', desc: 'Push Play Store app update notifications to Android users.' },
@@ -124,22 +123,23 @@ To make this live:
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {adminActions.map((action, idx) => (
-                    action.isCustomAction ? (
-                      <button 
+                    action.externalUrl ? (
+                      <a 
                         key={idx} 
-                        type="button"
-                        onClick={() => setPathianRamModalOpen(true)}
-                        className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 hover:shadow-md transition group text-left w-full"
+                        href={action.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 hover:shadow-md transition group text-left w-full block"
                       >
                           <div className={`${action.color} w-12 h-12 rounded-lg flex items-center justify-center text-white mb-4 shadow-sm`}>
                               <action.icon size={24} />
                           </div>
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <h3 className="text-xl font-bold text-slate-800 group-hover:text-amber-600 transition-colors">{action.title}</h3>
-                            <ExternalLink size={16} className="text-slate-400 group-hover:text-amber-600" />
+                            <ExternalLink size={16} className="text-slate-400 group-hover:text-amber-600 shrink-0" />
                           </div>
                           <p className="text-slate-500 mt-2 text-sm">{action.desc}</p>
-                      </button>
+                      </a>
                     ) : (
                       <Link to={action.link!} key={idx} className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 hover:shadow-md transition group">
                           <div className={`${action.color} w-12 h-12 rounded-lg flex items-center justify-center text-white mb-4 shadow-sm`}>
@@ -151,12 +151,6 @@ To make this live:
                     )
                 ))}
             </div>
-
-            {/* Pathian Ram Launcher Modal */}
-            <PathianRamModal 
-              isOpen={pathianRamModalOpen} 
-              onClose={() => setPathianRamModalOpen(false)} 
-            />
 
             <div className="grid md:grid-cols-2 gap-8 mt-12">
                 
