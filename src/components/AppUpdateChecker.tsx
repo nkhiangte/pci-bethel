@@ -7,8 +7,8 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { ArrowUpCircle, X, Download, Sparkles, ExternalLink } from 'lucide-react';
 
 // Hardcoded app version info corresponding to the current native build
-const CURRENT_VERSION_CODE = 34;
-const CURRENT_VERSION_NAME = "3.4.0";
+const CURRENT_VERSION_CODE = 42;
+const CURRENT_VERSION_NAME = "3.12.0";
 
 interface AppUpdateSettings {
   latestVersionCode: number;
@@ -118,7 +118,7 @@ const AppUpdateChecker: React.FC = () => {
           const res = await fetch(`/version.json?t=${Date.now()}`);
           const vData = await res.json();
           if (vData && vData.version) {
-            const remoteVerCode = parseInt(vData.version.replace(/\./g, ''), 10) || 26;
+            const remoteVerCode = Number(vData.versionCode) || parseInt(vData.version.replace(/\./g, ''), 10) || 42;
             const fallbackSettings: AppUpdateSettings = {
               latestVersionCode: remoteVerCode,
               latestVersionName: vData.version,
