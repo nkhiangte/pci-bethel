@@ -33,7 +33,7 @@ const DEFAULT_RAWNGBAWLTU_SUBCATEGORIES = [
     'Executive Body', 'Ramthar', 'FINANCE', 'BUILDING', 'SOCIAL FRONT', 
     'REFRESHMENT', 'KRISTIAN CHHUNGKUA', 'WORSHIP', 'MASIHI SANGATI', 
     'BSI', 'RECEPTION, USHERING & DECORATION', 'ARCHIVE & LIBRARY', 
-    'MUSIC', 'LIGHT & SOUND', 'SUNDAY SCHOOL', 'THUHRILTU', 'ṬANTU', 
+    'BUNGRAW ENKAWLTU', 'MUSIC', 'LIGHT & SOUND', 'SUNDAY SCHOOL', 'THUHRILTU', 'ṬANTU', 
     'KOHHRAN HMEICHHIA', 'KTP', 'KOHHRAN PAVALAI PAWL'
 ];
 
@@ -168,7 +168,9 @@ const Archives: React.FC = () => {
           try {
               const doc = await db.collection('archives').doc('metadata').get();
               if (doc.exists && doc.data()?.subCategories) {
-                  setSubCategories(doc.data()?.subCategories);
+                  const remoteSubs: string[] = doc.data()?.subCategories;
+                  const merged = Array.from(new Set([...remoteSubs, ...DEFAULT_RAWNGBAWLTU_SUBCATEGORIES]));
+                  setSubCategories(merged);
               }
           } catch (e) { console.error(e); }
       };

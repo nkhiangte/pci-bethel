@@ -6,13 +6,14 @@ import {
   AlertTriangle, Phone, Plus, Edit, Trash, Save, X, Database, ArrowUp, ArrowDown,
   ChevronRight,
   Upload, Download, File, FileSpreadsheet, Trash2, BarChart2, Image as ImageIcon,
-  Camera
+  Camera, RefreshCw
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Link } from 'react-router-dom';
 import { db, storage, handleFirestoreError, OperationType } from '../services/firebase';
 import { Committee, CommitteeMember, CommitteeImage } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { CommitteeRolloverModal } from '../components/CommitteeRolloverModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -228,6 +229,7 @@ const Departments: React.FC = () => {
   const [editingCommittee, setEditingCommittee] = useState<Partial<Committee> | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
 
   // Reordering
   const [hasOrderChanged, setHasOrderChanged] = useState(false);
@@ -491,6 +493,9 @@ const Departments: React.FC = () => {
               {isSeeding ? <Loader className="animate-spin w-5 h-5 mr-2" /> : <Database size={18} className="mr-2" />}
               {t.departments.seedAll}
             </button>
+            <button onClick={() => setIsRolloverModalOpen(true)} className="inline-flex items-center px-6 py-2 bg-amber-600 text-white rounded-full hover:bg-amber-700 shadow-sm transition font-semibold">
+              <RefreshCw size={18} className="mr-2" /> Year-End Rollover
+            </button>
           </div>
         )}
 
@@ -591,6 +596,13 @@ const Departments: React.FC = () => {
         </div>
       </div>
     )}
+
+    <CommitteeRolloverModal
+      isOpen={isRolloverModalOpen}
+      onClose={() => setIsRolloverModalOpen(false)}
+      committees={committees}
+      onComplete={fetchCommittees}
+    />
     </>
   );
 };
