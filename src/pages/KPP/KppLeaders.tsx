@@ -27,7 +27,11 @@ const KppLeaders: React.FC = () => {
 
   useEffect(() => { fetchData(); }, []);
 
-  if (loading) return <Loader className="animate-spin" />;
+  if (loading) return (
+    <div className="flex justify-center items-center p-12">
+      <Loader className="animate-spin text-church-600" size={32} />
+    </div>
+  );
 
   return (
     <LeadersPanel 

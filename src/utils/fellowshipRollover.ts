@@ -267,6 +267,204 @@ export const buildFellowshipArchivePayload = (
 };
 
 /**
+ * Parses an archive description string into structured CommitteeMember objects.
+ */
+export const parseArchiveDescriptionToMembers = (description: string): CommitteeMember[] => {
+  if (!description) return [];
+  const lines = description.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const members: CommitteeMember[] = [];
+  let section: 'Hruaitute' | 'Members' | 'Aiawh' = 'Members';
+
+  for (const line of lines) {
+    const lower = line.toLowerCase();
+    if (lower.startsWith('hruaitute')) {
+      section = 'Hruaitute';
+      continue;
+    }
+    if (lower.startsWith('members') || lower.startsWith('committee members')) {
+      section = 'Members';
+      continue;
+    }
+    if (lower.includes('aiawh') || lower.includes('ex-officio') || lower.includes('ex officio')) {
+      section = 'Aiawh';
+      continue;
+    }
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0 && colonIdx < 35) {
+      const role = line.slice(0, colonIdx).trim();
+      const name = line.slice(colonIdx + 1).trim();
+      if (name) {
+        members.push({ id: `arch_${members.length}_${name.replace(/\s+/g, '_')}`, name, role });
+      }
+    } else {
+      const match = line.match(/^(.*?)\s*\((.*?)\)$/);
+      if (match) {
+        members.push({ id: `arch_${members.length}_${match[1].trim().replace(/\s+/g, '_')}`, name: match[1].trim(), role: match[2].trim() });
+      } else {
+        const role = section === 'Aiawh' ? 'Kohhran Committee Aiawh' : 'Member';
+        members.push({ id: `arch_${members.length}_${line.replace(/\s+/g, '_')}`, name: line, role });
+      }
+    }
+  }
+
+  return members;
+};
+
+/**
+ * Loads members and photos for a given year for Kohhran Hmeichhia (kpvm) or Kohhran Pavalai Pawl (pavlai).
+ * Checks yearlyData on the ministry document, active fields, or falls back to archives.
+ */
+export const fetchMinistryDataForYear = async (
+  ministryId: string,
+  year: string,
+  currentDocData?: any
+): Promise<{ members: CommitteeMember[]; leadersImages: CommitteeImage[] } | null> => {
+  if (!db || !db.collection) return null;
+
+  try {
+    const ministryDoc =
+      currentDocData || (await db.collection('ministries').doc(ministryId).get()).data();
+
+    // 1. Check if ministry document has stored yearlyData
+    if (ministryDoc?.yearlyData?.[year]) {
+      const yd = ministryDoc.yearlyData[year];
+      return {
+        members: yd.members || [],
+        leadersImages: yd.leadersImages || []
+      };
+    }
+
+    // 2. For current/new term (2027) if no yearlyData override, return active doc data
+    if (year === '2027') {
+      return {
+        members: ministryDoc?.members || [],
+        leadersImages: ministryDoc?.leadersImages || []
+      };
+    }
+
+    // Prepare known media map from current active members
+    const knownMap = new Map<string, { phone?: string; imageUrl?: string }>();
+    (ministryDoc?.members || []).forEach((m: any) => {
+      if (m.name) {
+        const clean = m.name.trim().toLowerCase().replace(/^(pu|pi|tv|nl)\.?\s+/i, '');
+        knownMap.set(clean, { phone: m.phone, imageUrl: m.imageUrl });
+      }
+    });
+
+    // 3. Look up archives for this year (e.g. kh-2026, kpp-2026)
+    const docSlug = ministryId === 'kpvm' ? 'kh' : 'kpp';
+    const candidateDocIds = [`${docSlug}-${year}`, `${docSlug}-${year}-2026`, `${docSlug}-2025-2026`];
+
+    for (const docId of candidateDocIds) {
+      try {
+        const archSnap = await db.collection('archives').doc(docId).get();
+        if (archSnap.exists) {
+          const arch = archSnap.data() || {};
+          const members = parseArchiveDescriptionToMembers(arch.description || '');
+          // Enrich with known phone numbers and photos
+          members.forEach((m) => {
+            const clean = m.name.trim().toLowerCase().replace(/^(pu|pi|tv|nl)\.?\s+/i, '');
+            const match = knownMap.get(clean);
+            if (match) {
+              if (match.phone && !m.phone) m.phone = match.phone;
+              if (match.imageUrl && !m.imageUrl) m.imageUrl = match.imageUrl;
+            }
+          });
+
+          const leadersImages: CommitteeImage[] = (arch.imageUrls || []).map((url: string, idx: number) => ({
+            id: `arch_img_${idx}`,
+            url,
+            uploadedAt: arch.date || `${year}-01-01`
+          }));
+          return { members, leadersImages };
+        }
+      } catch {
+        // Continue
+      }
+    }
+
+    // 4. Query archives collection directly if not matching candidate ID
+    try {
+      const subCategory = ministryId === 'kpvm' ? 'KOHHRAN HMEICHHIA' : 'KOHHRAN PAVALAI PAWL';
+      const snap = await db.collection('archives').where('subCategory', '==', subCategory).get();
+      const matchDoc = snap.docs.find(d => {
+        const data = d.data();
+        return data.title === year || data.tenureYears === year || d.id === `${docSlug}-${year}`;
+      });
+      if (matchDoc) {
+        const arch = matchDoc.data();
+        const members = parseArchiveDescriptionToMembers(arch.description || '');
+        members.forEach((m) => {
+          const clean = m.name.trim().toLowerCase().replace(/^(pu|pi|tv|nl)\.?\s+/i, '');
+          const match = knownMap.get(clean);
+          if (match) {
+            if (match.phone && !m.phone) m.phone = match.phone;
+            if (match.imageUrl && !m.imageUrl) m.imageUrl = match.imageUrl;
+          }
+        });
+        const leadersImages: CommitteeImage[] = (arch.imageUrls || []).map((url: string, idx: number) => ({
+          id: `arch_img_${idx}`,
+          url,
+          uploadedAt: arch.date || `${year}-01-01`
+        }));
+        return { members, leadersImages };
+      }
+    } catch {
+      // Continue
+    }
+
+    // 5. Fallback if active data belongs to this year
+    if (ministryDoc?.members) {
+      return {
+        members: ministryDoc.members || [],
+        leadersImages: ministryDoc.leadersImages || []
+      };
+    }
+  } catch (err) {
+    console.error('Error in fetchMinistryDataForYear:', err);
+  }
+
+  return null;
+};
+
+/**
+ * Returns available years for a ministry (e.g. ['2027', '2026', ...])
+ */
+export const getAvailableMinistryYears = async (ministryId: string): Promise<string[]> => {
+  const yearsSet = new Set<string>(['2027', '2026']);
+  if (!db || !db.collection) return Array.from(yearsSet);
+
+  try {
+    const minDoc = await db.collection('ministries').doc(ministryId).get();
+    if (minDoc.exists) {
+      const yData = (minDoc.data() as any)?.yearlyData;
+      if (yData && typeof yData === 'object') {
+        Object.keys(yData).forEach((y) => {
+          if (y) yearsSet.add(y);
+        });
+      }
+    }
+
+    const subCategory = ministryId === 'kpvm' ? 'KOHHRAN HMEICHHIA' : 'KOHHRAN PAVALAI PAWL';
+    const snap = await db.collection('archives').where('subCategory', '==', subCategory).get();
+    snap.docs.forEach((doc) => {
+      const title = doc.data().title;
+      const tenureYears = doc.data().tenureYears;
+      if (tenureYears && /^\d{4}/.test(tenureYears)) {
+        yearsSet.add(tenureYears);
+      } else if (title && /^\d{4}/.test(title)) {
+        yearsSet.add(title);
+      }
+    });
+  } catch (err) {
+    console.error('Error fetching available ministry years:', err);
+  }
+
+  return Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+};
+
+/**
  * Parses fellowship sections from announcement HTML or plain text.
  */
 export const parseFellowshipAnnouncementSections = (

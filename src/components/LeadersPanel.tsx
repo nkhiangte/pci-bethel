@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
-import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, Maximize2, Phone, MessageCircle, RefreshCw } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, Maximize2, Phone, MessageCircle, RefreshCw, Calendar } from 'lucide-react';
 import ProtectedContact from './ProtectedContact';
 import { CommitteeMember, CommitteeImage } from '../types';
 import { db, storage } from '../services/firebase';
 import * as XLSX from 'xlsx';
 import { FellowshipRolloverModal } from './FellowshipRolloverModal';
+import { fetchMinistryDataForYear, getAvailableMinistryYears } from '../utils/fellowshipRollover';
 
 interface LeadersPanelProps {
   ministryId: string;
@@ -16,6 +17,12 @@ interface LeadersPanelProps {
 
 const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, members, leadersImages = [], onUpdate }) => {
   const [loading, setLoading] = useState(false);
+  const [selectedYear, setSelectedYear] = useState<string>('2027');
+  const [availableYears, setAvailableYears] = useState<string[]>(['2027', '2026']);
+  const [currentMembers, setCurrentMembers] = useState<CommitteeMember[]>(members);
+  const [currentImages, setCurrentImages] = useState<CommitteeImage[]>(leadersImages);
+  const [isYearLoading, setIsYearLoading] = useState(false);
+
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<CommitteeMember | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -24,7 +31,54 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  // Discover all available years for this ministry
+  useEffect(() => {
+    let isMounted = true;
+    const initYears = async () => {
+      const years = await getAvailableMinistryYears(ministryId);
+      if (isMounted && years.length > 0) {
+        setAvailableYears(years);
+        const targetYear = years.includes('2027') ? '2027' : years[0];
+        setSelectedYear(targetYear);
+      }
+    };
+    initYears();
+    return () => { isMounted = false; };
+  }, [ministryId]);
+
+  // Sync state when parent passes updated props for the active year (2027)
+  useEffect(() => {
+    if (selectedYear === '2027') {
+      setCurrentMembers(members);
+      setCurrentImages(leadersImages);
+    }
+  }, [members, leadersImages, selectedYear]);
+
+  // Switch between years
+  const handleYearChange = async (year: string) => {
+    setSelectedYear(year);
+    setIsYearLoading(true);
+    try {
+      if (year === '2027') {
+        setCurrentMembers(members);
+        setCurrentImages(leadersImages);
+      } else {
+        const data = await fetchMinistryDataForYear(ministryId, year);
+        if (data) {
+          setCurrentMembers(data.members || []);
+          setCurrentImages(data.leadersImages || []);
+        } else {
+          setCurrentMembers([]);
+          setCurrentImages([]);
+        }
+      }
+    } catch (err) {
+      console.error("Error switching year:", err);
+    } finally {
+      setIsYearLoading(false);
+    }
+  };
 
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,19 +93,36 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
       }
 
       const ministryRef = db.collection('ministries').doc(ministryId);
-      const doc = await ministryRef.get();
-      let currentMembers = (doc.data() as any).members || [];
-      
       const memberData = { ...editingMember, imageUrl };
 
-      if (editingMember.id) {
-        currentMembers = currentMembers.map((m: any) => m.id === editingMember.id ? memberData : m);
+      if (selectedYear === '2027') {
+        const doc = await ministryRef.get();
+        let activeMembers = (doc.data() as any)?.members || [];
+        if (editingMember.id) {
+          activeMembers = activeMembers.map((m: any) => m.id === editingMember.id ? memberData : m);
+        } else {
+          activeMembers.push({ ...memberData, id: Date.now().toString() });
+        }
+        await ministryRef.update({ 
+          members: activeMembers,
+          [`yearlyData.2027.members`]: activeMembers
+        });
+        setCurrentMembers(activeMembers);
+        onUpdate();
       } else {
-        currentMembers.push({ ...memberData, id: Date.now().toString() });
+        let updatedYearMembers = [...currentMembers];
+        if (editingMember.id) {
+          updatedYearMembers = updatedYearMembers.map((m: any) => m.id === editingMember.id ? memberData : m);
+        } else {
+          updatedYearMembers.push({ ...memberData, id: Date.now().toString() });
+        }
+        await ministryRef.update({
+          [`yearlyData.${selectedYear}.members`]: updatedYearMembers,
+          [`yearlyData.${selectedYear}.leadersImages`]: currentImages
+        });
+        setCurrentMembers(updatedYearMembers);
       }
-      
-      await ministryRef.update({ members: currentMembers });
-      onUpdate();
+
       setIsMemberModalOpen(false);
       setImageFile(null);
     } catch (error) { console.error("Error saving member:", error); }
@@ -71,19 +142,36 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
       }
 
       const ministryRef = db.collection('ministries').doc(ministryId);
-      const doc = await ministryRef.get();
-      let currentImages = (doc.data() as any).leadersImages || [];
-      
       const imageData = { ...editingImage, url: imageUrl, uploadedAt: new Date().toISOString() };
 
-      if (editingImage.id) {
-        currentImages = currentImages.map((img: any) => img.id === editingImage.id ? imageData : img);
+      if (selectedYear === '2027') {
+        const doc = await ministryRef.get();
+        let activeImages = (doc.data() as any)?.leadersImages || [];
+        if (editingImage.id) {
+          activeImages = activeImages.map((img: any) => img.id === editingImage.id ? imageData : img);
+        } else {
+          activeImages.push({ ...imageData, id: Date.now().toString() });
+        }
+        await ministryRef.update({ 
+          leadersImages: activeImages,
+          [`yearlyData.2027.leadersImages`]: activeImages
+        });
+        setCurrentImages(activeImages);
+        onUpdate();
       } else {
-        currentImages.push({ ...imageData, id: Date.now().toString() });
+        let updatedYearImages = [...currentImages];
+        if (editingImage.id) {
+          updatedYearImages = updatedYearImages.map((img: any) => img.id === editingImage.id ? imageData : img);
+        } else {
+          updatedYearImages.push({ ...imageData, id: Date.now().toString() });
+        }
+        await ministryRef.update({
+          [`yearlyData.${selectedYear}.leadersImages`]: updatedYearImages,
+          [`yearlyData.${selectedYear}.members`]: currentMembers
+        });
+        setCurrentImages(updatedYearImages);
       }
-      
-      await ministryRef.update({ leadersImages: currentImages });
-      onUpdate();
+
       setIsImageModalOpen(false);
       setEditingImage(null);
       setImageFile(null);
@@ -95,10 +183,22 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
     if (!db || !ministryId || !window.confirm("Are you sure you want to delete this leader?")) return;
     try {
       const ministryRef = db.collection('ministries').doc(ministryId);
-      const doc = await ministryRef.get();
-      const currentMembers = ((doc.data() as any).members || []).filter((m: any) => m.id !== memberId);
-      await ministryRef.update({ members: currentMembers });
-      onUpdate();
+      if (selectedYear === '2027') {
+        const doc = await ministryRef.get();
+        const activeMembers = ((doc.data() as any)?.members || []).filter((m: any) => m.id !== memberId);
+        await ministryRef.update({ 
+          members: activeMembers,
+          [`yearlyData.2027.members`]: activeMembers
+        });
+        setCurrentMembers(activeMembers);
+        onUpdate();
+      } else {
+        const updatedYearMembers = currentMembers.filter((m: any) => m.id !== memberId);
+        await ministryRef.update({
+          [`yearlyData.${selectedYear}.members`]: updatedYearMembers
+        });
+        setCurrentMembers(updatedYearMembers);
+      }
     } catch (error) { console.error("Error deleting member:", error); }
   };
 
@@ -106,25 +206,37 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
     if (!db || !ministryId || !window.confirm("Are you sure you want to delete this image?")) return;
     try {
       const ministryRef = db.collection('ministries').doc(ministryId);
-      const doc = await ministryRef.get();
-      const currentImages = ((doc.data() as any).leadersImages || []).filter((img: any) => img.id !== imageId);
-      await ministryRef.update({ leadersImages: currentImages });
-      onUpdate();
+      if (selectedYear === '2027') {
+        const doc = await ministryRef.get();
+        const activeImages = ((doc.data() as any)?.leadersImages || []).filter((img: any) => img.id !== imageId);
+        await ministryRef.update({ 
+          leadersImages: activeImages,
+          [`yearlyData.2027.leadersImages`]: activeImages
+        });
+        setCurrentImages(activeImages);
+        onUpdate();
+      } else {
+        const updatedYearImages = currentImages.filter((img: any) => img.id !== imageId);
+        await ministryRef.update({
+          [`yearlyData.${selectedYear}.leadersImages`]: updatedYearImages
+        });
+        setCurrentImages(updatedYearImages);
+      }
     } catch (error) { console.error("Error deleting image:", error); }
   };
 
   const handleDownloadExcel = () => {
-    if (!members || members.length === 0) return;
+    if (!currentMembers || currentMembers.length === 0) return;
     
     const excelData = [
       ['Name', 'Designation', 'Phone Number'],
-      ...members.map(m => [m.name, m.role, m.phone || ''])
+      ...currentMembers.map(m => [m.name, m.role, m.phone || ''])
     ];
 
     const worksheet = XLSX.utils.aoa_to_sheet(excelData);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Leaders List");
-    XLSX.writeFile(workbook, `${ministryId.toUpperCase()}_Leaders_List.xlsx`);
+    XLSX.utils.book_append_sheet(workbook, worksheet, `Leaders ${selectedYear}`);
+    XLSX.writeFile(workbook, `${ministryId.toUpperCase()}_Leaders_List_${selectedYear}.xlsx`);
   };
 
   const handleDownloadTemplate = () => {
@@ -155,10 +267,23 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
       }));
 
       const ministryRef = db.collection('ministries').doc(ministryId);
-      const doc = await ministryRef.get();
-      const currentMembers = (doc.data() as any).members || [];
-      await ministryRef.update({ members: [...currentMembers, ...newMembers] });
-      onUpdate();
+      if (selectedYear === '2027') {
+        const doc = await ministryRef.get();
+        const activeMembers = (doc.data() as any)?.members || [];
+        const merged = [...activeMembers, ...newMembers];
+        await ministryRef.update({ 
+          members: merged,
+          [`yearlyData.2027.members`]: merged
+        });
+        setCurrentMembers(merged);
+        onUpdate();
+      } else {
+        const merged = [...currentMembers, ...newMembers];
+        await ministryRef.update({
+          [`yearlyData.${selectedYear}.members`]: merged
+        });
+        setCurrentMembers(merged);
+      }
     } catch (error) { console.error("Error importing members:", error); }
     setLoading(false);
   };
@@ -167,8 +292,26 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
     <div className="bg-white p-6 rounded-xl shadow-sm space-y-8">
       {/* Leaders Images Section */}
       <div>
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-xl font-bold text-slate-800">Hruaitute Photo</h3>
+        <div className="flex flex-wrap justify-between items-center mb-4 gap-3">
+          <div className="flex items-center gap-3">
+            <h3 className="text-xl font-bold text-slate-800">Hruaitute Photo</h3>
+            {availableYears.length > 1 && (
+              <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg">
+                <Calendar size={13} className="text-slate-500" />
+                <select
+                  value={selectedYear}
+                  onChange={(e) => handleYearChange(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
           {isAdmin && (
             <button 
               onClick={() => { setEditingImage({ id: '', url: '', uploadedAt: '' }); setIsImageModalOpen(true); setImageFile(null); }}
@@ -178,25 +321,41 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {leadersImages.map((img) => (
-            <div key={img.id} className="relative group border rounded-xl overflow-hidden aspect-square">
-              <img src={img.url} alt="Leader" className="w-full h-full object-cover cursor-pointer" onClick={() => setEnlargedImage(img.url)} />
-              {isAdmin && (
-                <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => handleDeleteImage(img.id)} className="p-1.5 bg-red-500 text-white rounded-lg"><Trash size={14} /></button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        
+        {isYearLoading ? (
+          <div className="flex items-center justify-center py-10">
+            <Loader className="animate-spin text-church-600" size={24} />
+          </div>
+        ) : currentImages.length === 0 ? (
+          <div className="p-6 border border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-sm italic">
+            No photo uploaded for {selectedYear}.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {currentImages.map((img) => (
+              <div key={img.id} className="relative group border rounded-xl overflow-hidden aspect-square">
+                <img src={img.url} alt="Leader" className="w-full h-full object-cover cursor-pointer" onClick={() => setEnlargedImage(img.url)} />
+                {isAdmin && (
+                  <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => handleDeleteImage(img.id)} className="p-1.5 bg-red-500 text-white rounded-lg"><Trash size={14} /></button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Member List Section */}
       <div>
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="text-xl font-bold text-slate-800">Hruaitute List</h3>
-          <div className="flex gap-2">
+        <div className="flex flex-wrap justify-between items-center mb-6 gap-3">
+          <div className="flex items-center gap-2">
+            <h3 className="text-xl font-bold text-slate-800">Hruaitute List</h3>
+            <span className="text-xs font-bold text-church-600 bg-church-50 border border-church-100 px-2.5 py-0.5 rounded-full">
+              {selectedYear}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <button 
               onClick={handleDownloadExcel} 
               className="flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-700 rounded-xl hover:bg-emerald-100 transition-all border border-emerald-100 font-bold text-sm"
@@ -231,11 +390,15 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
           </div>
         </div>
 
-        {!members || members.length === 0 ? (
-          <p className="text-slate-500 text-center py-8">No leaders added yet.</p>
+        {isYearLoading ? (
+          <div className="flex items-center justify-center py-10">
+            <Loader className="animate-spin text-church-600" size={24} />
+          </div>
+        ) : !currentMembers || currentMembers.length === 0 ? (
+          <p className="text-slate-500 text-center py-8">No leaders added yet for {selectedYear}.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {members.map((member) => (
+            {currentMembers.map((member) => (
               <div key={member.id} className="bg-slate-50 rounded-xl p-4 border border-slate-100 flex items-start gap-4 relative group">
                 <div className="w-16 h-16 rounded-full bg-slate-200 overflow-hidden flex-shrink-0">
                   {member.imageUrl ? (
@@ -276,7 +439,7 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
       {isMemberModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-xl font-bold mb-4">{editingMember?.id ? 'Edit Leader' : 'Add Leader'}</h3>
+            <h3 className="text-xl font-bold mb-4">{editingMember?.id ? `Edit Leader (${selectedYear})` : `Add Leader (${selectedYear})`}</h3>
             <form onSubmit={handleSaveMember} className="space-y-4">
               <div className="flex flex-col items-center mb-4">
                 <div className="w-24 h-24 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden relative group cursor-pointer">
@@ -323,7 +486,7 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
       {isImageModalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-xl font-bold mb-4">Add Photo</h3>
+            <h3 className="text-xl font-bold mb-4">Add Photo ({selectedYear})</h3>
             <form onSubmit={handleSaveImage} className="space-y-4">
               <input className="w-full border rounded-xl p-3" placeholder="Image URL" value={editingImage?.url || ''} onChange={e => setEditingImage({...editingImage!, url: e.target.value})} />
               <div className="flex items-center gap-2">
