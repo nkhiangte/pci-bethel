@@ -42,6 +42,9 @@ export const FellowshipRolloverModal: React.FC<FellowshipRolloverModalProps> = (
   const [archiveYear, setArchiveYear] = useState('2026');
   const [newYear, setNewYear] = useState('2027');
 
+  const cleanArchiveYear = archiveYear.trim() || '2026';
+  const cleanNewYear = newYear.trim() || '2027';
+
   const [currentFellowships, setCurrentFellowships] = useState<FellowshipCurrentState[]>([]);
   const [isLoadingCurrent, setIsLoadingCurrent] = useState(false);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -168,8 +171,6 @@ export const FellowshipRolloverModal: React.FC<FellowshipRolloverModalProps> = (
     try {
       const shouldArchive = mode === 'both' || mode === 'archive_only';
       const shouldUpdate = mode === 'both' || mode === 'update_only';
-      const cleanArchiveYear = archiveYear.trim() || '2026';
-      const cleanNewYear = newYear.trim() || '2027';
 
       const batch = db.batch();
       let archivedCount = 0;
