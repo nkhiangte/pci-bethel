@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  Phone, MessageCircle, Plus, Edit, Trash2, X, Loader, UserSquare, Camera, User, Download
+  Phone, MessageCircle, Plus, Edit, Trash2, X, Loader, UserSquare, Camera, User, Download, RefreshCw, Calendar
 } from 'lucide-react';
 import ProtectedContact from '../../components/ProtectedContact';
 import { db, storage } from '../../services/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { KTPHruaitute, KTPGroup, KTPMember, CommitteeImage } from '../../types';
 import * as XLSX from 'xlsx';
+import { FellowshipRolloverModal } from '../../components/FellowshipRolloverModal';
 
 const MemberEditModal: React.FC<{
   member: Partial<KTPMember> | null;
@@ -267,17 +268,46 @@ const KtpLeaders: React.FC = () => {
   const [editingMember, setEditingMember] = useState<KTPMember | null>(null);
   const [editingMemberType, setEditingMemberType] = useState<'leaders' | 'committeeMembers' | 'exOfficioMembers' | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const [selectedYear, setSelectedYear] = useState<string>('2026');
+  const [availableYears, setAvailableYears] = useState<string[]>(['2026']);
+  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+
+  const fetchData = useCallback(async (yearToLoad?: string) => {
     if (!db?.collection) return;
     try {
-      const leadersDoc = await db.collection('ktpLeaders').doc('2026').get();
-      if (leadersDoc.exists) setData(leadersDoc.data() as KTPHruaitute);
+      const snap = await db.collection('ktpLeaders').get();
+      let years = snap.docs.map(d => d.id).sort((a, b) => b.localeCompare(a));
+      if (years.length === 0) years = ['2026'];
+      setAvailableYears(years);
+
+      const targetYear = yearToLoad || selectedYear || (years.includes('2027') ? '2027' : years[0]);
+      setSelectedYear(targetYear);
+
+      const leadersDoc = await db.collection('ktpLeaders').doc(targetYear).get();
+      if (leadersDoc.exists) {
+        setData(leadersDoc.data() as KTPHruaitute);
+      } else {
+        setData(null);
+      }
     } catch (e) { console.error("Error fetching KTP data:", e); }
-  }, []);
+  }, [selectedYear]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const handleYearChange = async (yr: string) => {
+    setSelectedYear(yr);
+    if (!db?.collection) return;
+    try {
+      const leadersDoc = await db.collection('ktpLeaders').doc(yr).get();
+      if (leadersDoc.exists) {
+        setData(leadersDoc.data() as KTPHruaitute);
+      } else {
+        setData(null);
+      }
+    } catch (e) { console.error(e); }
+  };
 
   const handleSaveImage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -300,8 +330,8 @@ const KtpLeaders: React.FC = () => {
         currentImages.push({ ...imageData, id: Date.now().toString() });
       }
       
-      await db.collection('ktpLeaders').doc('2026').update({ leadersImages: currentImages });
-      fetchData();
+      await db.collection('ktpLeaders').doc(selectedYear).update({ leadersImages: currentImages });
+      fetchData(selectedYear);
       setIsImageModalOpen(false);
       setEditingImage(null);
       setImageFile(null);
@@ -313,8 +343,8 @@ const KtpLeaders: React.FC = () => {
     if (!db || !data || !window.confirm("Are you sure you want to delete this image?")) return;
     try {
       const currentImages = (data.leadersImages || []).filter((img: any) => img.id !== imageId);
-      await db.collection('ktpLeaders').doc('2026').update({ leadersImages: currentImages });
-      fetchData();
+      await db.collection('ktpLeaders').doc(selectedYear).update({ leadersImages: currentImages });
+      fetchData(selectedYear);
     } catch (error) { console.error("Error deleting image:", error); alert("Failed to delete image."); }
   };
 
@@ -347,9 +377,9 @@ const KtpLeaders: React.FC = () => {
         currentList.push({ ...updatedMember, id: `mem_${Date.now()}` });
       }
 
-      await db.collection('ktpLeaders').doc('2026').update({ [editingMemberType]: currentList });
+      await db.collection('ktpLeaders').doc(selectedYear).update({ [editingMemberType]: currentList });
       setIsMemberModalOpen(false);
-      fetchData();
+      fetchData(selectedYear);
     } catch (e) { 
       console.error("Error saving member:", e);
       alert("Failed to save member."); 
@@ -371,8 +401,8 @@ const KtpLeaders: React.FC = () => {
     if (!window.confirm("Are you sure you want to delete this group?") || !data) return;
     try {
       const updatedGroups = (data.groupLeaders || []).filter(g => g.id !== groupId);
-      await db.collection('ktpLeaders').doc('2026').update({ groupLeaders: updatedGroups });
-      fetchData();
+      await db.collection('ktpLeaders').doc(selectedYear).update({ groupLeaders: updatedGroups });
+      fetchData(selectedYear);
     } catch (e) { alert("Failed to delete group."); }
   };
 
@@ -386,9 +416,9 @@ const KtpLeaders: React.FC = () => {
       } else {
         updatedGroups.push({ ...groupData, id: `group_${Date.now()}` });
       }
-      await db.collection('ktpLeaders').doc('2026').update({ groupLeaders: updatedGroups });
+      await db.collection('ktpLeaders').doc(selectedYear).update({ groupLeaders: updatedGroups });
       setIsGroupModalOpen(false);
-      fetchData();
+      fetchData(selectedYear);
     } catch (e) { alert("Failed to save group."); }
     setIsSaving(false);
   };
@@ -412,7 +442,7 @@ const KtpLeaders: React.FC = () => {
     const worksheet = XLSX.utils.aoa_to_sheet(excelData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "KTP Leaders List");
-    XLSX.writeFile(workbook, "KTP_Leaders_List_2026.xlsx");
+    XLSX.writeFile(workbook, `KTP_Leaders_List_${selectedYear}.xlsx`);
   };
 
   if (data === undefined) return <div className="p-12 text-center"><Loader className="animate-spin mx-auto text-church-500" /></div>;
@@ -474,9 +504,27 @@ const KtpLeaders: React.FC = () => {
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Leaders Images Section */}
       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
-        <div className="flex justify-between items-center mb-4 border-b pb-2">
-          <h3 className="text-lg font-bold text-slate-800">Hruaitute Photo</h3>
-          <div className="flex gap-2">
+        <div className="flex flex-wrap justify-between items-center mb-4 border-b pb-3 gap-3">
+          <div className="flex items-center gap-3">
+            <h3 className="text-lg font-bold text-slate-800">Hruaitute Photo</h3>
+            {availableYears.length > 1 && (
+              <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg">
+                <Calendar size={13} className="text-slate-500" />
+                <select
+                  value={selectedYear}
+                  onChange={(e) => handleYearChange(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
             <button 
               onClick={handleDownloadExcel}
               className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-lg hover:bg-emerald-100 border border-emerald-100"
@@ -485,12 +533,21 @@ const KtpLeaders: React.FC = () => {
               <Download size={14} /> Excel
             </button>
             {isAdmin && (
-              <button 
-                onClick={() => { setEditingImage({ id: '', url: '', uploadedAt: '' }); setIsImageModalOpen(true); setImageFile(null); }}
-                className="flex items-center gap-2 px-3 py-1.5 bg-church-600 text-white text-xs font-bold rounded-lg hover:bg-church-700"
-              >
-                <Plus size={14} /> Add Photo
-              </button>
+              <>
+                <button 
+                  onClick={() => { setEditingImage({ id: '', url: '', uploadedAt: '' }); setIsImageModalOpen(true); setImageFile(null); }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-church-600 text-white text-xs font-bold rounded-lg hover:bg-church-700"
+                >
+                  <Plus size={14} /> Add Photo
+                </button>
+                <button 
+                  onClick={() => setIsRolloverModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-xs font-bold rounded-lg hover:bg-purple-700 shadow-sm"
+                  title="Archive 2026 and Rollover to New Year"
+                >
+                  <RefreshCw size={13} /> Year-End Rollover
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -613,6 +670,14 @@ const KtpLeaders: React.FC = () => {
           <button onClick={() => setEnlargedImage(null)} className="absolute top-4 right-4 text-white"><X size={32} /></button>
         </div>
       )}
+
+      {/* Fellowship Year-End Rollover Modal */}
+      <FellowshipRolloverModal
+        isOpen={isRolloverModalOpen}
+        onClose={() => setIsRolloverModalOpen(false)}
+        defaultFellowshipId="ktp"
+        onComplete={() => fetchData()}
+      />
     </div>
   );
 };

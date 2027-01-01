@@ -14,6 +14,7 @@ import {
   parseAnnouncementCommittees,
   RolloverCommitteePlan
 } from '../utils/committeeRollover';
+import { FellowshipRolloverModal } from './FellowshipRolloverModal';
 
 interface CommitteeRolloverModalProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export const CommitteeRolloverModal: React.FC<CommitteeRolloverModalProps> = ({
   const [parsedTitle, setParsedTitle] = useState<string>('');
   const [fellowshipNote, setFellowshipNote] = useState<string[]>([]);
   const [expandedCommitteeId, setExpandedCommitteeId] = useState<string | null>(null);
+  const [isFellowshipModalOpen, setIsFellowshipModalOpen] = useState(false);
 
   if (!isOpen) return null;
 
@@ -570,8 +572,20 @@ export const CommitteeRolloverModal: React.FC<CommitteeRolloverModalProps> = ({
               </div>
 
               {fellowshipNote.length > 0 && mode !== 'archive_only' && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
-                  <strong>Note:</strong> Fellowship sections found in this announcement ({fellowshipNote.join(', ')}) are managed on their respective Fellowship pages rather than Committees.
+                <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-xl text-xs text-purple-900 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <strong>Fellowship Roster Detected:</strong> {fellowshipNote.join(', ')}
+                    <div className="text-[11px] text-purple-700 mt-0.5">
+                      Archive 2026 fellowship photos & members and roll them over for 2027.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsFellowshipModalOpen(true)}
+                    className="px-3.5 py-1.5 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700 text-xs shadow-sm transition"
+                  >
+                    Open Fellowship Rollover →
+                  </button>
                 </div>
               )}
 
@@ -729,6 +743,11 @@ export const CommitteeRolloverModal: React.FC<CommitteeRolloverModalProps> = ({
           )}
         </div>
       </div>
+
+      <FellowshipRolloverModal
+        isOpen={isFellowshipModalOpen}
+        onClose={() => setIsFellowshipModalOpen(false)}
+      />
     </div>
   );
 };

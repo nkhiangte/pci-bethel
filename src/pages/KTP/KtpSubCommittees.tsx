@@ -11,10 +11,11 @@ const KtpSubCommittees: React.FC = () => {
   const fetchData = useCallback(async () => {
     if (!db?.collection) return;
     try {
-      const leadersDoc = await db.collection('ktpLeaders').doc('2026').get();
-      if (leadersDoc.exists) {
-        const hruaitute = leadersDoc.data() as KTPHruaitute;
-        setData(hruaitute.subCommittees);
+      const snap = await db.collection('ktpLeaders').get();
+      if (!snap.empty) {
+        const sortedDocs = [...snap.docs].sort((a, b) => b.id.localeCompare(a.id));
+        const hruaitute = sortedDocs[0].data() as KTPHruaitute;
+        setData(hruaitute.subCommittees || []);
       }
     } catch (e) { console.error("Error fetching KTP data:", e); }
     setLoading(false);

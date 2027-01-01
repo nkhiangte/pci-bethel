@@ -1,0 +1,453 @@
+import { ArchiveEntry, CommitteeImage, CommitteeMember, KTPHruaitute, KTPMember, Ministry } from '../types';
+import { db } from '../services/firebase';
+import {
+  buildExistingPersonMediaMap,
+  cleanPhoneValue,
+  fetchAnnouncementContent,
+  findExistingMediaForName,
+  normalizePersonName
+} from './committeeRollover';
+
+export interface FellowshipCurrentState {
+  id: 'kpvm' | 'pavlai' | 'ktp';
+  name: string;
+  subCategory: 'KOHHRAN HMEICHHIA' | 'KOHHRAN PAVALAI PAWL' | 'KTP';
+  currentYear: string;
+  members: CommitteeMember[];
+  images: CommitteeImage[];
+  ktpRaw?: KTPHruaitute;
+}
+
+export interface ParsedFellowshipMemberPreview {
+  id: string;
+  name: string;
+  role: string;
+  phone?: string;
+  imageUrl?: string;
+  retainedPhone: boolean;
+  retainedImage: boolean;
+}
+
+export interface FellowshipRolloverPlan {
+  fellowshipId: 'kpvm' | 'pavlai' | 'ktp';
+  name: string;
+  subCategory: string;
+  selected: boolean;
+  archiveYear: string;
+  newYear: string;
+  archiveDocId: string;
+  currentMembersCount: number;
+  currentImages: CommitteeImage[];
+  archiveDescription: string;
+  newMembers: ParsedFellowshipMemberPreview[];
+  retainedPhoneCount: number;
+  retainedImageCount: number;
+  matchedAnnouncementSection?: string;
+}
+
+/**
+ * Fetches the current 2026 active state of all 3 Fellowships from Firestore.
+ */
+export const fetchCurrentFellowshipData = async (
+  baseYear = '2026'
+): Promise<FellowshipCurrentState[]> => {
+  if (!db || !db.collection) return [];
+
+  const results: FellowshipCurrentState[] = [];
+
+  // 1. Kohhran Hmeichhia (ministries/kpvm)
+  try {
+    const khDoc = await db.collection('ministries').doc('kpvm').get();
+    if (khDoc.exists) {
+      const data = khDoc.data() as Ministry;
+      results.push({
+        id: 'kpvm',
+        name: 'Kohhran Hmeichhia',
+        subCategory: 'KOHHRAN HMEICHHIA',
+        currentYear: baseYear,
+        members: data.members || [],
+        images: data.leadersImages || []
+      });
+    }
+  } catch (err) {
+    console.error('Failed to load KPVM:', err);
+  }
+
+  // 2. Kohhran Pavalai Pawl (ministries/pavlai)
+  try {
+    const kppDoc = await db.collection('ministries').doc('pavlai').get();
+    if (kppDoc.exists) {
+      const data = kppDoc.data() as Ministry;
+      results.push({
+        id: 'pavlai',
+        name: 'Kohhran Pavalai Pawl',
+        subCategory: 'KOHHRAN PAVALAI PAWL',
+        currentYear: baseYear,
+        members: data.members || [],
+        images: data.leadersImages || []
+      });
+    }
+  } catch (err) {
+    console.error('Failed to load Pavlai:', err);
+  }
+
+  // 3. KTP (ktpLeaders/2026 or available latest)
+  try {
+    const ktpDoc = await db.collection('ktpLeaders').doc(baseYear).get();
+    if (ktpDoc.exists) {
+      const data = ktpDoc.data() as KTPHruaitute;
+      const combinedMembers: CommitteeMember[] = [
+        ...(data.leaders || []).map((m) => ({ ...m, role: m.role || 'Office Bearer' })),
+        ...(data.committeeMembers || []).map((m) => ({ ...m, role: m.role || 'Committee Member' })),
+        ...(data.exOfficioMembers || []).map((m) => ({ ...m, role: m.role || 'Ex-Officio' }))
+      ];
+      results.push({
+        id: 'ktp',
+        name: 'Kristian Ṭhalai Pawl (KTP)',
+        subCategory: 'KTP',
+        currentYear: baseYear,
+        members: combinedMembers,
+        images: data.leadersImages || [],
+        ktpRaw: data
+      });
+    } else {
+      // Try fallback to any doc in ktpLeaders
+      const allKtp = await db.collection('ktpLeaders').get();
+      if (!allKtp.empty) {
+        const first = allKtp.docs[0];
+        const data = first.data() as KTPHruaitute;
+        const combinedMembers: CommitteeMember[] = [
+          ...(data.leaders || []).map((m) => ({ ...m, role: m.role || 'Office Bearer' })),
+          ...(data.committeeMembers || []).map((m) => ({ ...m, role: m.role || 'Committee Member' })),
+          ...(data.exOfficioMembers || []).map((m) => ({ ...m, role: m.role || 'Ex-Officio' }))
+        ];
+        results.push({
+          id: 'ktp',
+          name: 'Kristian Ṭhalai Pawl (KTP)',
+          subCategory: 'KTP',
+          currentYear: first.id,
+          members: combinedMembers,
+          images: data.leadersImages || [],
+          ktpRaw: data
+        });
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load KTP:', err);
+  }
+
+  return results;
+};
+
+/**
+ * Builds a readable description for a Fellowship archive entry.
+ */
+export const formatFellowshipArchiveDescription = (
+  fellowship: FellowshipCurrentState,
+  year: string
+): string => {
+  const lines: string[] = [];
+
+  if (fellowship.id === 'ktp' && fellowship.ktpRaw) {
+    const { leaders = [], committeeMembers = [], exOfficioMembers = [], groupLeaders = [] } =
+      fellowship.ktpRaw;
+
+    if (leaders.length > 0) {
+      lines.push('Hruaitute (Office Bearers):');
+      for (const ob of leaders) {
+        lines.push(`${ob.role || 'Office Bearer'} : ${ob.name}`);
+      }
+    }
+
+    if (committeeMembers.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push(`Committee Members (${committeeMembers.length}):`);
+      for (const cm of committeeMembers) {
+        lines.push(cm.name);
+      }
+    }
+
+    if (exOfficioMembers.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push('Ex-Officio:');
+      for (const ex of exOfficioMembers) {
+        lines.push(ex.role ? `${ex.name} (${ex.role})` : ex.name);
+      }
+    }
+
+    if (groupLeaders.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push('Group Hruaitute:');
+      for (const grp of groupLeaders) {
+        const memStr = (grp.members || [])
+          .map((m) => `${m.role ? m.role + ': ' : ''}${m.name}`)
+          .join(', ');
+        lines.push(`${grp.groupName}: ${memStr}`);
+      }
+    }
+  } else {
+    const members = fellowship.members || [];
+    const officeBearers: CommitteeMember[] = [];
+    const regularMembers: CommitteeMember[] = [];
+    const representatives: CommitteeMember[] = [];
+
+    for (const m of members) {
+      const roleLower = (m.role || '').toLowerCase();
+      if (roleLower.includes('aiawh') || roleLower.includes('ex-officio') || roleLower.includes('ex officio')) {
+        representatives.push(m);
+      } else if (
+        roleLower === 'member' ||
+        roleLower === 'committee member' ||
+        !roleLower
+      ) {
+        regularMembers.push(m);
+      } else {
+        officeBearers.push(m);
+      }
+    }
+
+    if (officeBearers.length > 0) {
+      lines.push('Hruaitute:');
+      for (const ob of officeBearers) {
+        lines.push(`${ob.role} : ${ob.name}`);
+      }
+    }
+
+    if (regularMembers.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push(`Members (${regularMembers.length}):`);
+      for (const rm of regularMembers) {
+        lines.push(rm.name);
+      }
+    }
+
+    if (representatives.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push('Kohhran Committee Aiawh:');
+      for (const rep of representatives) {
+        lines.push(rep.role && rep.role !== 'Member' ? `${rep.name} (${rep.role})` : rep.name);
+      }
+    }
+  }
+
+  if (lines.length === 0) {
+    return `Archive record for ${fellowship.name} ${year}`;
+  }
+
+  return lines.join('\n');
+};
+
+/**
+ * Builds the ArchiveEntry document payload for saving a fellowship to Archives.
+ */
+export const buildFellowshipArchivePayload = (
+  fellowship: FellowshipCurrentState,
+  year: string
+): { docId: string; entry: Omit<ArchiveEntry, 'id'> } => {
+  const docSlug =
+    fellowship.id === 'kpvm' ? 'kh' : fellowship.id === 'pavlai' ? 'kpp' : 'ktp';
+  const docId = `${docSlug}-${year}`;
+
+  const imageUrls = (fellowship.images || [])
+    .map((img) => img.url?.trim())
+    .filter((u): u is string => Boolean(u));
+
+  const entry: Omit<ArchiveEntry, 'id'> = {
+    title: year,
+    date: `${year}-01-01`,
+    category: 'Rawngbawltu te',
+    subCategory: fellowship.subCategory,
+    description: formatFellowshipArchiveDescription(fellowship, year),
+    link: '',
+    imageUrls,
+    tenureYears: year
+  };
+
+  return { docId, entry };
+};
+
+/**
+ * Parses fellowship sections from announcement HTML or plain text.
+ */
+export const parseFellowshipAnnouncementSections = (
+  content: string
+): Record<
+  'kpvm' | 'pavlai' | 'ktp',
+  {
+    title: string;
+    officeBearers: { name: string; role: string }[];
+    members: { name: string; role: string }[];
+    representatives: { name: string; role: string }[];
+    allMembers: { name: string; role: string }[];
+  } | null
+> => {
+  const parser = new DOMParser();
+  const html = content.replace(/\u00a0/g, ' ');
+  const doc = parser.parseFromString(html, 'text/html');
+
+  const result: Record<'kpvm' | 'pavlai' | 'ktp', any> = {
+    kpvm: null,
+    pavlai: null,
+    ktp: null
+  };
+
+  const headings = Array.from(doc.querySelectorAll('h2, h3'));
+  for (const h of headings) {
+    const text = (h.textContent || '').trim();
+    const lower = text.toLowerCase();
+
+    let targetId: 'kpvm' | 'pavlai' | 'ktp' | null = null;
+    if (lower.includes('kohhran hmeichhia')) targetId = 'kpvm';
+    else if (lower.includes('pavalai')) targetId = 'pavlai';
+    else if (lower.includes('ktp') || lower.includes('kristian ṭhalai') || lower.includes('kristian thalai')) {
+      targetId = 'ktp';
+    }
+
+    if (!targetId) continue;
+
+    // Find the next UL sibling
+    let nextEl = h.nextElementSibling;
+    while (nextEl && nextEl.tagName.toLowerCase() !== 'ul' && !/^h[1-3]$/i.test(nextEl.tagName)) {
+      nextEl = nextEl.nextElementSibling;
+    }
+
+    if (!nextEl || nextEl.tagName.toLowerCase() !== 'ul') continue;
+
+    const officeBearers: { name: string; role: string }[] = [];
+    const regularMembers: { name: string; role: string }[] = [];
+    const representatives: { name: string; role: string }[] = [];
+
+    let currentSection: 'Hruaitute' | 'Members' | 'Aiawh' = 'Members';
+
+    const items = Array.from(nextEl.querySelectorAll(':scope > li'));
+    for (const li of items) {
+      const liText = (li.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!liText) continue;
+
+      const lowerLi = liText.toLowerCase();
+      if (lowerLi === 'hruaitute') {
+        currentSection = 'Hruaitute';
+        continue;
+      }
+      if (lowerLi === 'members' || lowerLi === 'member') {
+        currentSection = 'Members';
+        continue;
+      }
+      if (lowerLi.includes('kohhran committee aiawh') || lowerLi.includes('aiawh')) {
+        currentSection = 'Aiawh';
+        continue;
+      }
+
+      const colonIdx = liText.indexOf(':');
+      if (colonIdx > 0 && colonIdx < 35) {
+        const role = liText.slice(0, colonIdx).trim();
+        const namesStr = liText.slice(colonIdx + 1).trim();
+        const names = namesStr
+          .split(/,\s*/)
+          .map((n) => n.trim())
+          .filter(Boolean);
+
+        for (const n of names) {
+          if (currentSection === 'Aiawh') {
+            representatives.push({ name: n, role: `Kohhran Committee Aiawh (${role})` });
+          } else {
+            officeBearers.push({ name: n, role });
+          }
+        }
+      } else {
+        if (currentSection === 'Aiawh') {
+          representatives.push({ name: liText, role: 'Kohhran Committee Aiawh' });
+        } else if (currentSection === 'Hruaitute') {
+          officeBearers.push({ name: liText, role: 'Office Bearer' });
+        } else {
+          regularMembers.push({ name: liText, role: 'Member' });
+        }
+      }
+    }
+
+    const allMembers = [...officeBearers, ...regularMembers, ...representatives];
+    result[targetId] = {
+      title: text,
+      officeBearers,
+      members: regularMembers,
+      representatives,
+      allMembers
+    };
+  }
+
+  return result;
+};
+
+/**
+ * Builds the complete preview plan for archiving and rolling over Fellowships.
+ */
+export const buildFellowshipRolloverPlans = (params: {
+  currentFellowships: FellowshipCurrentState[];
+  parsedSections: Record<string, any>;
+  archiveYear: string;
+  newYear: string;
+}): FellowshipRolloverPlan[] => {
+  const { currentFellowships, parsedSections, archiveYear, newYear } = params;
+
+  // Build person media map from all existing fellowship members
+  const allExistingPeople: { name: string; phone?: string; imageUrl?: string }[] = [];
+  for (const f of currentFellowships) {
+    for (const m of f.members) {
+      if (m.name) {
+        allExistingPeople.push({
+          name: m.name,
+          phone: m.phone,
+          imageUrl: m.imageUrl
+        });
+      }
+    }
+  }
+
+  const mediaMap = buildExistingPersonMediaMap([], allExistingPeople);
+
+  return currentFellowships.map((fellowship) => {
+    const parsed = parsedSections[fellowship.id];
+    const rawNewList: { name: string; role: string }[] = parsed ? parsed.allMembers : [];
+
+    let retainedPhoneCount = 0;
+    let retainedImageCount = 0;
+    const nowSeed = Date.now();
+
+    const newMembers: ParsedFellowshipMemberPreview[] = rawNewList.map((item, idx) => {
+      const match = findExistingMediaForName(item.name, mediaMap);
+      const phone = match?.phone;
+      const imageUrl = match?.imageUrl;
+      if (phone) retainedPhoneCount++;
+      if (imageUrl) retainedImageCount++;
+
+      return {
+        id: `${fellowship.id}_${nowSeed}_${idx}`,
+        name: item.name,
+        role: item.role,
+        phone,
+        imageUrl,
+        retainedPhone: Boolean(phone),
+        retainedImage: Boolean(imageUrl)
+      };
+    });
+
+    const archivePayload = buildFellowshipArchivePayload(fellowship, archiveYear);
+
+    return {
+      fellowshipId: fellowship.id,
+      name: fellowship.name,
+      subCategory: fellowship.subCategory,
+      selected: Boolean(parsed || fellowship.members.length > 0),
+      archiveYear,
+      newYear,
+      archiveDocId: archivePayload.docId,
+      currentMembersCount: fellowship.members.length,
+      currentImages: fellowship.images || [],
+      archiveDescription: archivePayload.entry.description,
+      newMembers,
+      retainedPhoneCount,
+      retainedImageCount,
+      matchedAnnouncementSection: parsed?.title
+    };
+  });
+};

@@ -1,9 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, Maximize2, Phone, MessageCircle } from 'lucide-react';
+import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, Maximize2, Phone, MessageCircle, RefreshCw } from 'lucide-react';
 import ProtectedContact from './ProtectedContact';
 import { CommitteeMember, CommitteeImage } from '../types';
 import { db, storage } from '../services/firebase';
 import * as XLSX from 'xlsx';
+import { FellowshipRolloverModal } from './FellowshipRolloverModal';
 
 interface LeadersPanelProps {
   ministryId: string;
@@ -21,6 +22,7 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [editingImage, setEditingImage] = useState<CommitteeImage | null>(null);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
+  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -217,6 +219,13 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
                 >
                   <PlusCircle size={18} /> Add Leader
                 </button>
+                <button 
+                  onClick={() => setIsRolloverModalOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-all font-bold text-sm shadow-sm"
+                  title="Archive 2026 and Rollover to New Year"
+                >
+                  <RefreshCw size={16} /> Year-End Rollover
+                </button>
               </>
             )}
           </div>
@@ -337,6 +346,14 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
           <button onClick={() => setEnlargedImage(null)} className="absolute top-4 right-4 text-white"><X size={32} /></button>
         </div>
       )}
+
+      {/* Fellowship Year-End Rollover Modal */}
+      <FellowshipRolloverModal
+        isOpen={isRolloverModalOpen}
+        onClose={() => setIsRolloverModalOpen(false)}
+        defaultFellowshipId={ministryId === 'kpvm' ? 'kpvm' : 'pavlai'}
+        onComplete={onUpdate}
+      />
     </div>
   );
 };

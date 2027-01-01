@@ -98,9 +98,10 @@ const Directory: React.FC = () => {
         });
 
         // 3. Fetch KTP Leaders
-        const ktpDoc = await db.collection('ktpLeaders').doc('2026').get();
-        if (ktpDoc.exists) {
-          const ktpData = ktpDoc.data() as KTPHruaitute;
+        const ktpSnap = await db.collection('ktpLeaders').get();
+        if (!ktpSnap.empty) {
+          const sortedKtpDocs = [...ktpSnap.docs].sort((a, b) => b.id.localeCompare(a.id));
+          const ktpData = sortedKtpDocs[0].data() as KTPHruaitute;
           
           // Leaders
           ktpData.leaders?.forEach((m, idx) => {
