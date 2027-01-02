@@ -11,6 +11,7 @@ import {
   buildFellowshipRolloverPlans,
   FellowshipCurrentState,
   FellowshipRolloverPlan,
+  fetchAllCommitteePeopleForMedia,
   fetchCurrentFellowshipData,
   parseFellowshipAnnouncementSections
 } from '../utils/fellowshipRollover';
@@ -126,11 +127,14 @@ export const FellowshipRolloverModal: React.FC<FellowshipRolloverModalProps> = (
         );
       }
 
+      const extraMediaPeople = await fetchAllCommitteePeopleForMedia();
+
       const nextPlans = buildFellowshipRolloverPlans({
         currentFellowships,
         parsedSections,
         archiveYear: archiveYear.trim() || '2026',
-        newYear: newYear.trim() || '2027'
+        newYear: newYear.trim() || '2027',
+        extraMediaPeople
       }).map((p) => ({
         ...p,
         selected: defaultFellowshipId ? p.fellowshipId === defaultFellowshipId : p.selected
@@ -242,8 +246,13 @@ export const FellowshipRolloverModal: React.FC<FellowshipRolloverModalProps> = (
 
             const ministryRef = db.collection('ministries').doc(plan.fellowshipId);
             const updatePayload: Record<string, any> = {
-              members: updatedMembers
+              members: updatedMembers,
+              [`yearlyData.${cleanNewYear}.members`]: updatedMembers
             };
+            if (shouldArchive) {
+              updatePayload[`yearlyData.${cleanArchiveYear}.members`] = currentData.members || [];
+              updatePayload[`yearlyData.${cleanArchiveYear}.leadersImages`] = currentData.images || [];
+            }
             if (chairMember) {
               updatePayload.leader = chairMember;
             }

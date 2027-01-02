@@ -480,7 +480,7 @@ export const parseFellowshipAnnouncementSections = (
   } | null
 > => {
   const parser = new DOMParser();
-  const html = content.replace(/\u00a0/g, ' ');
+  const html = content.replace(/\u00a0/g, ' ').replace(/&nbsp;/gi, ' ');
   const doc = parser.parseFromString(html, 'text/html');
 
   const result: Record<'kpvm' | 'pavlai' | 'ktp', any> = {
@@ -491,7 +491,7 @@ export const parseFellowshipAnnouncementSections = (
 
   const headings = Array.from(doc.querySelectorAll('h2, h3'));
   for (const h of headings) {
-    const text = (h.textContent || '').trim();
+    const text = (h.textContent || '').replace(/\s+/g, ' ').trim();
     const lower = text.toLowerCase();
 
     let targetId: 'kpvm' | 'pavlai' | 'ktp' | null = null;
@@ -577,6 +577,67 @@ export const parseFellowshipAnnouncementSections = (
 };
 
 /**
+ * Fetches all committee members (for retaining phones/photos of ex-officio representatives like Upa PC Lalhmingliana).
+ */
+export const fetchAllCommitteePeopleForMedia = async (): Promise<
+  { name: string; phone?: string; imageUrl?: string }[]
+> => {
+  if (!db || !db.collection) return [];
+  const people: { name: string; phone?: string; imageUrl?: string }[] = [];
+  try {
+    const snap = await db.collection('committees').get();
+    snap.docs.forEach((doc) => {
+      const members = (doc.data() as any)?.members || [];
+      members.forEach((m: any) => {
+        if (m?.name) {
+          people.push({
+            name: m.name,
+            phone: cleanPhoneValue(m.phone),
+            imageUrl: m.imageUrl
+          });
+        }
+      });
+    });
+  } catch (err) {
+    console.warn('Could not load committees for media retention:', err);
+  }
+  return people;
+};
+
+/**
+ * Finds media for a name, including minor Mizo spelling variations (e.g. "Lalthangpui" vs "Lalthangpuii").
+ */
+const findFellowshipMediaFuzzy = (
+  name: string,
+  mediaMap: Map<string, { phone?: string; imageUrl?: string; sourceName: string }>
+) => {
+  const direct = findExistingMediaForName(name, mediaMap);
+  if (direct) return direct;
+
+  const norm = normalizePersonName(name, true);
+  if (norm.endsWith('i')) {
+    const withoutTrailingI = norm.slice(0, -1);
+    const match = mediaMap.get(withoutTrailingI);
+    if (match) return match;
+  } else {
+    const withTrailingI = `${norm}i`;
+    const match = mediaMap.get(withTrailingI);
+    if (match) return match;
+  }
+
+  // Fallback check removing leading honorifics (pu, pi, tv, nl, upa, t upa)
+  const stripHonorific = (s: string) =>
+    s.replace(/^(t\s+upa|upa|rev|pu|pi|tv|nl)\.?\s+/i, '').trim();
+  const baseTarget = stripHonorific(norm);
+  for (const [k, val] of mediaMap.entries()) {
+    if (stripHonorific(k) === baseTarget) {
+      return val;
+    }
+  }
+  return undefined;
+};
+
+/**
  * Builds the complete preview plan for archiving and rolling over Fellowships.
  */
 export const buildFellowshipRolloverPlans = (params: {
@@ -584,10 +645,11 @@ export const buildFellowshipRolloverPlans = (params: {
   parsedSections: Record<string, any>;
   archiveYear: string;
   newYear: string;
+  extraMediaPeople?: { name: string; phone?: string; imageUrl?: string }[];
 }): FellowshipRolloverPlan[] => {
-  const { currentFellowships, parsedSections, archiveYear, newYear } = params;
+  const { currentFellowships, parsedSections, archiveYear, newYear, extraMediaPeople = [] } = params;
 
-  // Build person media map from all existing fellowship members
+  // Build person media map from all existing fellowship members + committees
   const allExistingPeople: { name: string; phone?: string; imageUrl?: string }[] = [];
   for (const f of currentFellowships) {
     for (const m of f.members) {
@@ -600,6 +662,7 @@ export const buildFellowshipRolloverPlans = (params: {
       }
     }
   }
+  allExistingPeople.push(...extraMediaPeople);
 
   const mediaMap = buildExistingPersonMediaMap([], allExistingPeople);
 
@@ -612,7 +675,7 @@ export const buildFellowshipRolloverPlans = (params: {
     const nowSeed = Date.now();
 
     const newMembers: ParsedFellowshipMemberPreview[] = rawNewList.map((item, idx) => {
-      const match = findExistingMediaForName(item.name, mediaMap);
+      const match = findFellowshipMediaFuzzy(item.name, mediaMap);
       const phone = match?.phone;
       const imageUrl = match?.imageUrl;
       if (phone) retainedPhoneCount++;
@@ -648,4 +711,122 @@ export const buildFellowshipRolloverPlans = (params: {
       matchedAnnouncementSection: parsed?.title
     };
   });
+};
+
+/**
+ * Checks whether Kohhran Hmeichhia's active list is still showing the 2026 roster instead of 2027.
+ */
+export const isKohhranHmeichhiaStillOn2026 = (members: CommitteeMember[]): boolean => {
+  if (!members || members.length === 0) return false;
+  const chair = members.find((m) => (m.role || '').toLowerCase() === 'chairman');
+  const sec = members.find((m) => (m.role || '').toLowerCase().includes('sec'));
+  return Boolean(
+    chair &&
+      normalizePersonName(chair.name) === 'pi r ramengzuali' &&
+      sec &&
+      normalizePersonName(sec.name) === 'pi r lalromawii'
+  );
+};
+
+/**
+ * Directly archives the existing 2026 roster (into yearlyData.2026 & archives/kh-2026) and updates
+ * ministries/kpvm (or pavlai) to the 2027 roster from announcement PqOeCM5h9c3uTesMYklR,
+ * retaining matching phone numbers and profile photos from both the fellowship and committees.
+ */
+export const applyMinistry2027RolloverFromAnnouncement = async (params: {
+  ministryId: 'kpvm' | 'pavlai';
+  currentMembers: CommitteeMember[];
+  currentImages: CommitteeImage[];
+  announcementId?: string;
+}): Promise<{ members: CommitteeMember[]; leader: string; retainedCount: number }> => {
+  const {
+    ministryId,
+    currentMembers,
+    currentImages,
+    announcementId = 'PqOeCM5h9c3uTesMYklR'
+  } = params;
+
+  if (!db || !db.collection) {
+    throw new Error('Database is not available.');
+  }
+
+  const fetched = await fetchAnnouncementContent(announcementId);
+  const parsedSections = parseFellowshipAnnouncementSections(fetched.content);
+  const section = parsedSections[ministryId];
+  if (!section || !section.allMembers || section.allMembers.length === 0) {
+    throw new Error(`Could not find ${ministryId === 'kpvm' ? 'Kohhran Hmeichhia' : 'Kohhran Pavalai Pawl'} section in the 2027 announcement.`);
+  }
+
+  const extraCommitteePeople = await fetchAllCommitteePeopleForMedia();
+  const existingPeople = [
+    ...currentMembers.map((m) => ({
+      name: m.name,
+      phone: m.phone,
+      imageUrl: m.imageUrl
+    })),
+    ...extraCommitteePeople
+  ];
+
+  const mediaMap = buildExistingPersonMediaMap([], existingPeople);
+  const nowSeed = Date.now();
+  let retainedCount = 0;
+
+  const updatedMembers: CommitteeMember[] = section.allMembers.map((item, idx) => {
+    const match = findFellowshipMediaFuzzy(item.name, mediaMap);
+    const phone = match?.phone || '';
+    const imageUrl = match?.imageUrl || '';
+    if (phone || imageUrl) retainedCount++;
+    return {
+      id: `${ministryId}_2027_${nowSeed}_${idx}`,
+      name: item.name,
+      role: item.role,
+      phone,
+      imageUrl
+    };
+  });
+
+  const chairMember =
+    updatedMembers.find((m) => /chairman|leader/i.test(m.role))?.name || '';
+
+  const batch = db.batch();
+
+  // Preserve 2026 archive entry (merge so existing archived photo/details are kept safely)
+  const subCategory =
+    ministryId === 'kpvm' ? 'KOHHRAN HMEICHHIA' : 'KOHHRAN PAVALAI PAWL';
+  const name =
+    ministryId === 'kpvm' ? 'Kohhran Hmeichhia' : 'Kohhran Pavalai Pawl';
+  const { docId, entry } = buildFellowshipArchivePayload(
+    {
+      id: ministryId,
+      name,
+      subCategory,
+      currentYear: '2026',
+      members: currentMembers,
+      images: currentImages
+    },
+    '2026'
+  );
+  const archiveRef = db.collection('archives').doc(docId);
+  batch.set(archiveRef, entry, { merge: true });
+
+  // Update ministry doc with 2026 preserved in yearlyData.2026 and 2027 active
+  const ministryRef = db.collection('ministries').doc(ministryId);
+  const updatePayload: Record<string, any> = {
+    members: updatedMembers,
+    [`yearlyData.2026.members`]: currentMembers,
+    [`yearlyData.2026.leadersImages`]: currentImages,
+    [`yearlyData.2027.members`]: updatedMembers
+  };
+  if (chairMember) {
+    updatePayload.leader = chairMember;
+  }
+
+  batch.update(ministryRef, updatePayload);
+  await batch.commit();
+
+  return {
+    members: updatedMembers,
+    leader: chairMember,
+    retainedCount
+  };
 };

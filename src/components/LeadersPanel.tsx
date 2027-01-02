@@ -1,11 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, Maximize2, Phone, MessageCircle, RefreshCw, Calendar } from 'lucide-react';
+import { Users, PlusCircle, Edit, Trash, Loader, Camera, Download, Upload, X, RefreshCw, Calendar, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import ProtectedContact from './ProtectedContact';
 import { CommitteeMember, CommitteeImage } from '../types';
 import { db, storage } from '../services/firebase';
 import * as XLSX from 'xlsx';
 import { FellowshipRolloverModal } from './FellowshipRolloverModal';
-import { fetchMinistryDataForYear, getAvailableMinistryYears } from '../utils/fellowshipRollover';
+import {
+  applyMinistry2027RolloverFromAnnouncement,
+  fetchMinistryDataForYear,
+  getAvailableMinistryYears,
+  isKohhranHmeichhiaStillOn2026
+} from '../utils/fellowshipRollover';
 
 interface LeadersPanelProps {
   ministryId: string;
@@ -30,7 +35,42 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
   const [editingImage, setEditingImage] = useState<CommitteeImage | null>(null);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false);
+  const [isFixing2027, setIsFixing2027] = useState(false);
+  const [fixFeedback, setFixFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showOutdated2026Banner =
+    isAdmin &&
+    ministryId === 'kpvm' &&
+    selectedYear === '2027' &&
+    !isYearLoading &&
+    isKohhranHmeichhiaStillOn2026(currentMembers);
+
+  const handleFix2027Roster = async () => {
+    setIsFixing2027(true);
+    setFixFeedback(null);
+    try {
+      const result = await applyMinistry2027RolloverFromAnnouncement({
+        ministryId: ministryId === 'kpvm' ? 'kpvm' : 'pavlai',
+        currentMembers,
+        currentImages
+      });
+      setCurrentMembers(result.members);
+      setFixFeedback({
+        type: 'success',
+        message: `Updated to 2027 roster (${result.members.length} members, ${result.retainedCount} photos/phones retained). 2026 list is preserved under year 2026.`
+      });
+      onUpdate();
+    } catch (err: any) {
+      console.error('Failed to apply 2027 roster:', err);
+      setFixFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to update 2027 roster. Please make sure you are signed in as Admin.'
+      });
+    } finally {
+      setIsFixing2027(false);
+    }
+  };
 
   // Discover all available years for this ministry
   useEffect(() => {
@@ -389,6 +429,48 @@ const LeadersPanel: React.FC<LeadersPanelProps> = ({ ministryId, isAdmin, member
             )}
           </div>
         </div>
+
+        {showOutdated2026Banner && (
+          <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="text-amber-600 shrink-0 mt-0.5" size={20} />
+              <div>
+                <p className="text-sm font-bold text-amber-900">
+                  2027 list is still showing the 2026 leaders (Chairman: Pi R Ramengzuali)
+                </p>
+                <p className="text-xs text-amber-800 mt-0.5">
+                  Click the button to preserve 2026 and apply the 2027 Kohhran Hmeichhia list (Chairman: Pi C Chawngpuii) with all matching photos and phone numbers retained.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleFix2027Roster}
+              disabled={isFixing2027}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold rounded-xl shadow-sm transition disabled:opacity-60"
+            >
+              {isFixing2027 ? <Loader size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+              {isFixing2027 ? 'Updating...' : 'Update to 2027 List'}
+            </button>
+          </div>
+        )}
+
+        {fixFeedback && (
+          <div
+            className={`mb-6 p-3.5 rounded-xl border text-sm flex items-center gap-2.5 ${
+              fixFeedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {fixFeedback.type === 'success' ? (
+              <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
+            ) : (
+              <AlertTriangle size={18} className="shrink-0 text-red-600" />
+            )}
+            <span>{fixFeedback.message}</span>
+          </div>
+        )}
 
         {isYearLoading ? (
           <div className="flex items-center justify-center py-10">
